@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Castle, Ghost, Package, Trees, type LucideIcon } from "lucide-react";
 
+import { IS_MOD } from "../mod/mode";
+
 const RENDERS = `${import.meta.env.BASE_URL}renders/`;
 
 const FALLBACK: Record<string, LucideIcon> = {
@@ -12,6 +14,10 @@ const FALLBACK: Record<string, LucideIcon> = {
 /** Chemin du rendu d'un objet vanilla dans public/renders, ou null si on ne peut pas en avoir. */
 export function renderUrl(id: string, registryType = "items"): string | null {
     const [ns, raw] = id.includes(":") ? id.split(":", 2) : ["minecraft", id];
+    if (IS_MOD) {
+        // Dessiné par le jeu : marche aussi pour les objets des mods.
+        return raw && ["items", "blocks", "entities"].includes(registryType) ? `/api/icon/${registryType}/${ns}/${raw}` : null;
+    }
     if (ns !== "minecraft" || !raw || raw.startsWith("#")) return null;
     if (registryType === "biomes" || registryType === "structures") return null;
     // Les entités sont représentées par leur œuf d'apparition.

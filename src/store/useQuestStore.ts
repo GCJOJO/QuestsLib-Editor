@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { produce } from "immer";
 import type { QuestData, TaskData, Translations } from "../types/QuestTypes";
 import { useProjectStore } from "./useProjectStore";
+import { IS_MOD } from "../mod/mode";
 
 type Path = (string | number)[];
 
@@ -39,6 +40,7 @@ async function persistQuests(quests: QuestData[], onStatusChange: (status: SaveS
 
     onStatusChange("saving");
     saveDebounceTimer = setTimeout(async () => {
+        saveDebounceTimer = null;
         try {
             await useProjectStore.getState().saveActiveProjectQuests(quests);
             onStatusChange("saved");
@@ -47,6 +49,15 @@ async function persistQuests(quests: QuestData[], onStatusChange: (status: SaveS
             onStatusChange("error");
         }
     }, 400);
+}
+
+/** Enregistre tout de suite les modifications en attente, sinon elles iraient dans le projet ouvert ensuite. */
+export async function flushQuests() {
+    if (!saveDebounceTimer) return;
+    clearTimeout(saveDebounceTimer);
+    saveDebounceTimer = null;
+    await useProjectStore.getState().saveActiveProjectQuests(useQuestStore.getState().quests);
+    useQuestStore.setState({ saveStatus: "saved" });
 }
 
 const PREVIEW_LOCALE_KEY = "questslib-editor.preview-locale";
@@ -97,7 +108,7 @@ export const useQuestStore = create<QuestStore>((set, get) => ({
     saveStatus: "saved",
 
     initFromProject: (projectId, loadedQuests, translations) => {
-        const nextQuests = loadedQuests && loadedQuests.length > 0 ? loadedQuests : DEFAULT_QUESTS;
+        const nextQuests = loadedQuests && (IS_MOD || loadedQuests.length > 0) ? loadedQuests : DEFAULT_QUESTS;
         set({
             currentProjectId: projectId,
             quests: nextQuests,

@@ -12,6 +12,7 @@ import {
     Plus,
     Puzzle,
     ScrollText,
+    Save,
     Search,
     Trash2,
 } from "lucide-react";
@@ -31,15 +32,22 @@ import { QuestEditor, questIcon } from "./QuestEditor";
 import { TranslationsView, LocalePicker } from "./TranslationsView";
 import { DataView, ExtensionsView, ProjectsView } from "./Manage";
 import { ItemIcon } from "./ItemIcon";
+import { IS_MOD } from "../mod/mode";
+import { saveToGame, useModStore } from "../mod/bridge";
 
 type View = "quests" | "translations" | "projects" | "data" | "extensions";
 
 const VIEWS: { id: View; label: string; icon: typeof ScrollText }[] = [
     { id: "quests", label: "Quêtes", icon: ScrollText },
     { id: "translations", label: "Traductions", icon: Languages },
-    { id: "projects", label: "Projets", icon: FolderOpen },
-    { id: "data", label: "Données Minecraft", icon: Database },
-    { id: "extensions", label: "Extensions", icon: Puzzle },
+    { id: "projects", label: IS_MOD ? "Fichiers" : "Projets", icon: FolderOpen },
+    // Dans le mod, les données et les types viennent directement du jeu.
+    ...(IS_MOD
+        ? []
+        : ([
+              { id: "data", label: "Données Minecraft", icon: Database },
+              { id: "extensions", label: "Extensions", icon: Puzzle },
+          ] as { id: View; label: string; icon: typeof ScrollText }[])),
 ];
 
 export function App() {
@@ -64,6 +72,11 @@ export function App() {
         loadDatasets();
         loadExtensions();
     }, [loadProjects, loadDatasets, loadExtensions]);
+
+    useEffect(() => {
+        const files = useModStore.getState().brokenFiles;
+        if (files.length) toast(t("Fichiers illisibles, ignorés : {files}", { files: files.join(", ") }), "error");
+    }, []);
 
     const activeProject = projects.find((p) => p.id === activeProjectId);
     const selectedIndex = quests.findIndex((q) => q.id === selectedQuestId);
@@ -124,7 +137,7 @@ export function App() {
                         </option>
                     ))}
                 </select>
-                <SaveBadge status={saveStatus} />
+                {!IS_MOD && <SaveBadge status={saveStatus} />}
                 <span className="spacer" />
                 <label className="locale-select" title={t("Langue de prévisualisation des quêtes")}>
                     <Languages size={14} />
@@ -145,10 +158,11 @@ export function App() {
                     <button className="btn" onClick={() => fileInput.current?.click()} title={t("Importer un fichier de quêtes JSON")}>
                         <FileUp size={15} /> <span className="hide-sm">{t("Importer")}</span>
                     </button>
-                    <button className="btn primary" onClick={exportQuests} title={t("Télécharger les quêtes en JSON")}>
+                    <button className={IS_MOD ? "btn" : "btn primary"} onClick={exportQuests} title={t("Télécharger les quêtes en JSON")}>
                         <Download size={15} /> <span className="hide-sm">{t("Exporter")}</span>
                     </button>
                 </div>
+                {IS_MOD && <SaveToGame />}
                 <OptionsMenu />
             </header>
 
@@ -279,6 +293,23 @@ export function App() {
             <DialogHost />
             <ToastHost />
         </div>
+    );
+}
+
+function SaveToGame() {
+    const { dirty, saving } = useModStore();
+    const save = async () => {
+        try {
+            await saveToGame();
+            toast(t("Quêtes enregistrées et rechargées."));
+        } catch (e) {
+            toast((e as Error).message, "error");
+        }
+    };
+    return (
+        <button className="btn primary" onClick={save} disabled={!dirty || saving} title={t("Écrit les quêtes dans le monde et les recharge")}>
+            {saving ? <Loader2 size={15} className="spin" /> : <Save size={15} />} {t("Enregistrer dans le jeu")}
+        </button>
     );
 }
 

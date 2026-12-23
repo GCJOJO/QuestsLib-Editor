@@ -12,6 +12,8 @@ const REGISTRY_NAMES: Record<string, string> = {
     entities: "Entités",
     biomes: "Biomes",
     structures: "Structures",
+    loot_tables: "Tables de butin",
+    quests: "Quêtes",
 };
 export const registryName = (type: string) => (REGISTRY_NAMES[type] ? t(REGISTRY_NAMES[type]) : type);
 

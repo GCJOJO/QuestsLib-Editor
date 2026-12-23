@@ -1,11 +1,11 @@
 import { create } from "zustand";
-import { get as idbGet, set as idbSet, del as idbDel } from "idb-keyval";
+import { get as idbGet, set as idbSet, del as idbDel } from "../lib/storage";
 import type { ProjectMetadata, ProjectData, QuestData, Translations } from "../types/QuestTypes";
-import { useQuestStore } from "./useQuestStore";
+import { flushQuests, useQuestStore } from "./useQuestStore";
 
-const PROJECTS_INDEX_KEY = "questslib:projects_index";
-const ACTIVE_PROJECT_KEY = "questslib:active_project_id";
-const PROJECT_DATA_PREFIX = "questslib:project_data:";
+export const PROJECTS_INDEX_KEY = "questslib:projects_index";
+export const ACTIVE_PROJECT_KEY = "questslib:active_project_id";
+export const PROJECT_DATA_PREFIX = "questslib:project_data:";
 const LEGACY_QUESTS_KEY = "questslib:quests";
 
 const DEFAULT_PROJECT_METADATA: ProjectMetadata = {
@@ -95,6 +95,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
         const target = projects.find((p) => p.id === projectId);
         if (!target) return;
+        await flushQuests();
 
         try {
             const projectData = (await idbGet(PROJECT_DATA_PREFIX + projectId)) as ProjectData | undefined;
@@ -110,6 +111,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     },
 
     createProject: async (name: string, description?: string, initialQuests?: QuestData[], namespace?: string, translations?: Translations) => {
+        await flushQuests();
         const id = `project_${Date.now()}`;
         const cleanNamespace = (namespace?.trim() || "questslib").toLowerCase().replace(/[^a-z0-9_.-]/g, "_");
         const quests = initialQuests && initialQuests.length > 0
@@ -161,6 +163,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     },
 
     duplicateProject: async (projectId: string, newName?: string) => {
+        await flushQuests();
         const { projects } = get();
         const sourceMeta = projects.find((p) => p.id === projectId);
         if (!sourceMeta) throw new Error("Projet source introuvable");
@@ -234,6 +237,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
     },
 
     deleteProject: async (projectId: string) => {
+        await flushQuests();
         const { projects, activeProjectId } = get();
         if (projects.length <= 1) {
             return { success: false, error: "Impossible de supprimer le dernier projet restant." };

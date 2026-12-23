@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { get as idbGet, set as idbSet } from "idb-keyval";
+import { get as idbGet, set as idbSet } from "../lib/storage";
 import type { ExtensionPackage, EntityDefinition, FieldDefinition } from "../types/QuestTypes";
 import { registry } from "../lib/Registry";
 

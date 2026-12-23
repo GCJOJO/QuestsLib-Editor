@@ -45,6 +45,12 @@ export type FieldDefinition = {
     defaultValue?: unknown;
     options?: FieldOption[];
     registryType?: string; // e.g. "items", "blocks", "biomes", "structures", "entities"
+    /** Le registre dépend de la valeur d'un autre champ. */
+    registryTypeBy?: { field: string; map: Record<string, string> };
+    /** Champ utile seulement pour une tâche contenue dans une autre. */
+    subtaskOnly?: boolean;
+    min?: number;
+    max?: number;
     registryTypeResolver?: (data: Record<string, any>) => string;
 };
 
@@ -52,6 +58,8 @@ export type EntityDefinition = {
     typeId: string;
     label: string;
     fields: FieldDefinition[];
+    /** Champs inconnus : on édite le JSON directement. */
+    raw?: boolean;
 };
 
 export type ExtensionPackage = {
@@ -86,6 +94,8 @@ export type ProjectMetadata = {
     namespace?: string;
     description?: string;
     datasetId?: string;
+    /** Fichier de quêtes correspondant dans le jeu (version du mod uniquement). */
+    fileId?: string;
     createdAt: number;
     updatedAt: number;
     questCount: number;

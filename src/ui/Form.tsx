@@ -11,7 +11,10 @@ import {
     GitBranch,
     Languages,
     ListChecks,
+    Hand,
     MapPin,
+    MessageCircle,
+    Play,
     Plus,
     Puzzle,
     Sparkles,
@@ -20,7 +23,7 @@ import {
     type LucideIcon,
 } from "lucide-react";
 import type { EntityDefinition, FieldDefinition, RewardData, TaskData } from "../types/QuestTypes";
-import { registry } from "../lib/Registry";
+import { registry, registryTypeOf } from "../lib/Registry";
 import { useQuestStore } from "../store/useQuestStore";
 import { useProjectStore } from "../store/useProjectStore";
 import { useExtensionStore } from "../extensions/useExtensionStore";
@@ -30,6 +33,7 @@ import { t } from "../i18n";
 import { tl } from "../i18n/labels";
 import { ItemIcon } from "./ItemIcon";
 import { RegistryField } from "./RegistryField";
+import { RawJson } from "./RawJson";
 import { askText } from "./Modal";
 
 type Path = (string | number)[];
@@ -40,6 +44,9 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
     "questslib:location": MapPin,
     "questslib:any": GitBranch,
     "questslib:all": ListChecks,
+    "questslib:manual": Hand,
+    "questslib:dialogue": MessageCircle,
+    "questslib:start_quest": Play,
     "questslib:item": Gem,
     "questslib:loot_table": Archive,
     "questslib:experience": Sparkles,
@@ -49,7 +56,7 @@ export const typeIcon = (typeId: string): LucideIcon => TYPE_ICONS[typeId] ?? Pu
 /** Formulaire généré à partir d'une définition du registre. */
 export function DynamicForm({ definition, data, path, depth = 0, skip = [] }: { definition: EntityDefinition; data: Data; path: Path; depth?: number; skip?: string[] }) {
     const update = useQuestStore((s) => s.updateValueAt);
-    const simple = definition.fields.filter((f) => f.type !== "taskList" && f.type !== "rewardList" && !skip.includes(f.key));
+    const simple = definition.fields.filter((f) => f.type !== "taskList" && f.type !== "rewardList" && !skip.includes(f.key) && (!f.subtaskOnly || depth > 1));
     const lists = definition.fields.filter((f) => f.type === "taskList" || f.type === "rewardList");
 
     return (
@@ -61,6 +68,7 @@ export function DynamicForm({ definition, data, path, depth = 0, skip = [] }: { 
                     ))}
                 </div>
             )}
+            {definition.raw && <RawJson data={data} onChange={(v) => update(path, v)} />}
             {lists.map((field) =>
                 field.type === "taskList" ? (
                     <EntityList key={field.key} kind="task" label={tl(field.label)} items={data[field.key] || []} path={[...path, field.key]} depth={depth} />
@@ -74,7 +82,7 @@ export function DynamicForm({ definition, data, path, depth = 0, skip = [] }: { 
 
 function Field({ field, value, parent, onChange }: { field: FieldDefinition; value: any; parent: Data; onChange: (v: any) => void }) {
     const wide = field.multiline || field.type === "registrySelector" || field.translatable;
-    const registryType = field.registryTypeResolver ? field.registryTypeResolver(parent) : field.registryType || "items";
+    const registryType = registryTypeOf(field, parent);
 
     let control;
     if (field.translatable) {
@@ -89,6 +97,8 @@ function Field({ field, value, parent, onChange }: { field: FieldDefinition; val
         control = (
             <input
                 type="number"
+                min={field.min}
+                max={field.max}
                 value={value ?? ""}
                 onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
             />
@@ -96,7 +106,7 @@ function Field({ field, value, parent, onChange }: { field: FieldDefinition; val
     } else if (field.type === "boolean") {
         control = (
             <label className="switch">
-                <input type="checkbox" checked={Boolean(value)} onChange={(e) => onChange(e.target.checked)} />
+                <input type="checkbox" checked={Boolean(value ?? field.defaultValue)} onChange={(e) => onChange(e.target.checked)} />
                 <span />
             </label>
         );
@@ -238,7 +248,7 @@ function EntityList({ kind, label, items, path, depth }: { kind: "task" | "rewar
                 const isCollapsed = collapsed[i];
                 const target = it.target ?? it.item ?? it.location;
                 const targetType = def?.fields.find((f) => f.type === "registrySelector");
-                const regType = targetType ? (targetType.registryTypeResolver ? targetType.registryTypeResolver(it) : targetType.registryType || "items") : "items";
+                const regType = targetType ? registryTypeOf(targetType, it) : "items";
                 const title = kind === "task" ? resolveText(translations, locale, it.name).text || it.id : summaryOf(it);
 
                 return (
@@ -291,6 +301,7 @@ function summaryOf(reward: any): string {
         return parts.join(" + ") || t("Expérience");
     }
     if (reward.reward === "questslib:loot_table") return reward.loot_table ?? "";
+    if (reward.reward === "questslib:start_quest") return reward.quest ?? "";
     return "";
 }
 

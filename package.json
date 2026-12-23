@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:mod": "tsc -b && vite build --mode mod",
     "lint": "oxlint",
     "preview": "vite preview"
   },

@@ -10,6 +10,20 @@ export const en: Record<string, string> = {
   "Langue du site": "Site language",
   "Ne change pas le texte de vos quêtes : leur langue se choisit dans la barre du haut.": "Doesn't change the text of your quests: their language is picked in the top bar.",
 
+  // --- Version du mod ----------------------------------------------------------------------------
+  "Le jeu ne répond pas. Le monde est-il toujours ouvert ?": "The game isn't responding. Is the world still open?",
+  "Lien expiré. Relancez /quests editor dans le jeu.": "Link expired. Run /quests editor in the game again.",
+  "La quête {id} existe en double ({a}, {b}).": "Quest {id} is defined twice ({a}, {b}).",
+  "Enregistrer dans le jeu": "Save to the game",
+  "Écrit les quêtes dans le monde et les recharge": "Writes the quests to the world and reloads them",
+  "Quêtes enregistrées et rechargées.": "Quests saved and reloaded.",
+  "Fichiers illisibles, ignorés : {files}": "Unreadable files, skipped: {files}",
+  "Connexion au jeu impossible": "Can't connect to the game",
+  "Réessayer": "Retry",
+  "Fichiers": "Files",
+  "Tables de butin": "Loot tables",
+  "JSON invalide : la modification n'est pas prise en compte.": "Invalid JSON: the change isn't applied.",
+
   // --- Barre du haut ---------------------------------------------------------------------------
   "Projet actif": "Active project",
   "Enregistrement…": "Saving…",

@@ -1,10 +1,10 @@
 import { create } from "zustand";
-import { get as idbGet, set as idbSet } from "idb-keyval";
+import { get as idbGet, set as idbSet } from "../lib/storage";
 import type { GameDataset, GameRegistryItem } from "../types/QuestTypes";
 import { DEFAULT_VANILLA_DATASET } from "../data/defaultVanillaDataset";
 
-const DATASETS_STORAGE_KEY = "questslib:custom_datasets";
-const ACTIVE_DATASET_KEY = "questslib:active_dataset_id";
+export const DATASETS_STORAGE_KEY = "questslib:custom_datasets";
+export const ACTIVE_DATASET_KEY = "questslib:active_dataset_id";
 
 export function validateDatasetJson(data: unknown): {
     valid: boolean;

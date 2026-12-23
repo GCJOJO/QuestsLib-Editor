@@ -1,4 +1,10 @@
-import type { EntityDefinition, QuestData, TaskData, RewardData, ExtensionPackage } from "../types/QuestTypes.ts";
+import type { EntityDefinition, FieldDefinition, QuestData, TaskData, RewardData, ExtensionPackage } from "../types/QuestTypes.ts";
+
+/** Registre dans lequel un champ choisit sa valeur. */
+export function registryTypeOf(field: FieldDefinition, data: Record<string, any>): string {
+    if (field.registryTypeResolver) return field.registryTypeResolver(data);
+    return (field.registryTypeBy && field.registryTypeBy.map[data[field.registryTypeBy.field]]) || field.registryType || "items";
+}
 
 class Registry {
     private baseTasks = new Map<string, EntityDefinition>();
@@ -37,6 +43,13 @@ class Registry {
 
     registerBaseReward(rewardDef: EntityDefinition) {
         this.baseRewards.set(rewardDef.typeId, rewardDef);
+        this.notify();
+    }
+
+    /** Remplace les définitions fournies avec l'éditeur par celles du jeu. */
+    replaceBase(tasks: EntityDefinition[], rewards: EntityDefinition[]) {
+        this.baseTasks = new Map(tasks.map((d) => [d.typeId, d]));
+        this.baseRewards = new Map(rewards.map((d) => [d.typeId, d]));
         this.notify();
     }
 
@@ -112,7 +125,7 @@ class Registry {
 
         if (def) {
             def.fields.forEach((f) => {
-                if (f.defaultValue !== undefined && f.key !== "id") {
+                if (f.defaultValue !== undefined && f.key !== "id" && !f.subtaskOnly) {
                     task[f.key] = f.defaultValue;
                 }
             });
@@ -150,6 +163,8 @@ registry.registerBaseTask({
     fields: [
         { key: "id", label: "Task ID", type: "text", required: true },
         { key: "name", label: "Name", type: "text", translatable: true },
+        { key: "description", label: "Description", type: "text", multiline: true, translatable: true },
+        { key: "required", label: "Required", type: "boolean", subtaskOnly: true, defaultValue: true },
         {
             key: "stat_type",
             label: "Type",
@@ -186,6 +201,8 @@ registry.registerBaseTask({
     fields: [
         { key: "id", label: "Task ID", type: "text", required: true },
         { key: "name", label: "Name", type: "text", translatable: true },
+        { key: "description", label: "Description", type: "text", multiline: true, translatable: true },
+        { key: "required", label: "Required", type: "boolean", subtaskOnly: true, defaultValue: true },
         {
             key: "location_type",
             label: "Type",
@@ -216,6 +233,8 @@ registry.registerBaseTask({
     fields: [
         { key: "id", label: "Task ID", type: "text", required: true },
         { key: "name", label: "Name", type: "text", translatable: true },
+        { key: "description", label: "Description", type: "text", multiline: true, translatable: true },
+        { key: "required", label: "Required", type: "boolean", subtaskOnly: true, defaultValue: true },
         { key: "subtasks", label: "Subtasks", type: "taskList", required: true },
         { key: "rewards", label: "Task Rewards", type: "rewardList" },
     ]
@@ -228,6 +247,8 @@ registry.registerBaseTask({
     fields: [
         { key: "id", label: "Task ID", type: "text", required: true },
         { key: "name", label: "Name", type: "text", translatable: true },
+        { key: "description", label: "Description", type: "text", multiline: true, translatable: true },
+        { key: "required", label: "Required", type: "boolean", subtaskOnly: true, defaultValue: true },
         { key: "subtasks", label: "Subtasks", type: "taskList", required: true },
         { key: "rewards", label: "Task Rewards", type: "rewardList" },
     ]
@@ -255,7 +276,8 @@ registry.registerBaseReward({
     typeId: "questslib:loot_table",
     label: "Loot Table",
     fields: [
-        { key: "loot_table", label: "Loot Table", type: "text", required: true, defaultValue: "minecraft:chests/simple_dungeon" }
+        { key: "loot_table", label: "Loot Table", type: "text", required: true, defaultValue: "minecraft:chests/simple_dungeon" },
+        { key: "max_given_stacks", label: "Max Given Stacks", type: "number", min: 1 }
     ]
 });
 
@@ -266,5 +288,41 @@ registry.registerBaseReward({
     fields: [
         { key: "points", label: "Points", type: "number" },
         { key: "levels", label: "Levels", type: "number" },
+    ]
+});
+
+// Tâche Manuelle (validée par une commande)
+registry.registerBaseTask({
+    typeId: "questslib:manual",
+    label: "Manual Task",
+    fields: [
+        { key: "id", label: "Task ID", type: "text", required: true },
+        { key: "name", label: "Name", type: "text", translatable: true },
+        { key: "description", label: "Description", type: "text", multiline: true, translatable: true },
+        { key: "required", label: "Required", type: "boolean", subtaskOnly: true, defaultValue: true },
+        { key: "rewards", label: "Task Rewards", type: "rewardList" },
+    ]
+});
+
+// Tâche Dialogue (BlablaLib)
+registry.registerBaseTask({
+    typeId: "questslib:dialogue",
+    label: "Dialogue Task",
+    fields: [
+        { key: "id", label: "Task ID", type: "text", required: true },
+        { key: "name", label: "Name", type: "text", translatable: true },
+        { key: "description", label: "Description", type: "text", multiline: true, translatable: true },
+        { key: "dialogue", label: "Dialogue", type: "text", required: true },
+        { key: "required", label: "Required", type: "boolean", subtaskOnly: true, defaultValue: true },
+        { key: "rewards", label: "Task Rewards", type: "rewardList" },
+    ]
+});
+
+// Récompense Démarrer une quête
+registry.registerBaseReward({
+    typeId: "questslib:start_quest",
+    label: "Start Quest",
+    fields: [
+        { key: "quest", label: "Quest", type: "text", required: true }
     ]
 });
