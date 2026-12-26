@@ -183,6 +183,7 @@ registry.registerBaseTask({
             label: "Target",
             type: "registrySelector",
             defaultValue: "minecraft:dirt",
+            allowTags: true,
             registryTypeResolver: (data: Record<string, any>) => {
                 if (data.stat_type === "broken_blocks" || data.stat_type === "placed_blocks") return "blocks";
                 if (data.stat_type === "killed_mobs") return "entities";
@@ -218,6 +219,7 @@ registry.registerBaseTask({
             label: "Location",
             type: "registrySelector",
             defaultValue: "minecraft:jungle",
+            allowTags: true,
             registryTypeResolver: (data: Record<string, any>) => {
                 return data.location_type === "structure" ? "structures" : "biomes";
             },

@@ -167,6 +167,9 @@ export function DataView() {
                     blocks: [{ id: "create:cogwheel", name: "Cogwheel" }],
                     biomes: [{ id: "biomesoplenty:origin_valley", name: "Origin Valley" }],
                 },
+                tags: {
+                    items: { "c:tools/wrench": ["create:wrench"] },
+                },
             },
             "dataset_template.json",
         );

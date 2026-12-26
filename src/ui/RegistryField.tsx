@@ -25,24 +25,43 @@ function useRegistry(registryType: string) {
     return useMemo(() => getRegistryItems(registryType), [getRegistryItems, registryType, datasets, activeDatasetId]);
 }
 
+/** Tags du registre, sous la même forme que ses éléments (identifiant avec « # »). */
+function useTags(registryType: string): Tag[] {
+    const table = useDatasetStore((s) => s.getTags(registryType));
+    return useMemo(
+        () => Object.entries(table).map(([id, values]) => ({ id: `#${id}`, name: id.split(":").pop()!.replace(/[_/]/g, " "), namespace: id.split(":")[0], values })),
+        [table],
+    );
+}
+
+type Tag = GameRegistryItem & { values: string[] };
+
+const isTagId = (id: string) => id.startsWith("#");
+
 function matches(item: GameRegistryItem, query: string) {
+    if (isTagId(item.id)) query = query.replace(/^#/, "");
     return item.id.toLowerCase().includes(query) || (item.name ?? "").toLowerCase().includes(query);
 }
 
-type Props = { registryType: string; value: string; onChange: (v: string) => void };
+type Props = { registryType: string; allowTags?: boolean; value: string; onChange: (v: string) => void };
 
-export function RegistryField({ registryType, value, onChange }: Props) {
+export function RegistryField({ registryType, allowTags = false, value, onChange }: Props) {
     const items = useRegistry(registryType);
+    const tags = useTags(registryType);
     const [open, setOpen] = useState(false);
     const [picker, setPicker] = useState(false);
     const [active, setActive] = useState(0);
     const root = useRef<HTMLDivElement>(null);
 
     const selected = items.find((i) => i.id === value);
+    const selectedTag = isTagId(value) ? tags.find((tag) => tag.id === value) : undefined;
+    const hint = isTagId(value) ? (selectedTag ? t("{n} élément(s)", { n: selectedTag.values.length }) : t("Tag absent de la liste")) : selected?.name;
     const suggestions = useMemo(() => {
         const q = (value || "").toLowerCase().trim();
-        return (q ? items.filter((i) => matches(i, q)) : items).slice(0, 8);
-    }, [items, value]);
+        // « # » cherche seulement parmi les tags.
+        const list: GameRegistryItem[] = isTagId(q) ? (allowTags ? tags : []) : items;
+        return (q ? list.filter((i) => matches(i, q)) : list).slice(0, 8);
+    }, [items, tags, allowTags, value]);
 
     useEffect(() => {
         if (!open) return;
@@ -65,7 +84,7 @@ export function RegistryField({ registryType, value, onChange }: Props) {
                 <input
                     className="mono"
                     value={value ?? ""}
-                    placeholder={t("Rechercher : {type}", { type: registryName(registryType) })}
+                    placeholder={t(allowTags ? "Rechercher : {type} (# pour les tags)" : "Rechercher : {type}", { type: registryName(registryType) })}
                     onFocus={() => setOpen(true)}
                     onChange={(e) => {
                         onChange(e.target.value);
@@ -86,7 +105,7 @@ export function RegistryField({ registryType, value, onChange }: Props) {
                         } else if (e.key === "Escape") setOpen(false);
                     }}
                 />
-                {selected?.name && <span className="registry-name">{selected.name}</span>}
+                {hint && <span className="registry-name">{hint}</span>}
                 {open && suggestions.length > 0 && (
                     <ul className="suggestions" role="listbox">
                         {suggestions.map((item, i) => (
@@ -115,6 +134,7 @@ export function RegistryField({ registryType, value, onChange }: Props) {
             {picker && (
                 <ResourcePicker
                     registryType={registryType}
+                    allowTags={allowTags}
                     current={value}
                     onClose={() => setPicker(false)}
                     onSelect={(id) => {
@@ -129,17 +149,106 @@ export function RegistryField({ registryType, value, onChange }: Props) {
 
 const PAGE = 120;
 
-function ResourcePicker({
+type PickerProps = { registryType: string; current: string; onSelect: (id: string) => void };
+
+function ResourcePicker({ allowTags, onClose, ...props }: PickerProps & { allowTags: boolean; onClose: () => void }) {
+    const [tab, setTab] = useState<"items" | "tags">(allowTags && isTagId(props.current) ? "tags" : "items");
+    return (
+        <Modal title={registryName(props.registryType)} onClose={onClose} wide>
+            {allowTags && (
+                <div className="segmented picker-tabs" role="radiogroup">
+                    <button type="button" role="radio" aria-checked={tab === "items"} className={tab === "items" ? "on" : ""} onClick={() => setTab("items")}>
+                        {t("Éléments")}
+                    </button>
+                    <button type="button" role="radio" aria-checked={tab === "tags"} className={tab === "tags" ? "on" : ""} onClick={() => setTab("tags")}>
+                        {t("Tags")}
+                    </button>
+                </div>
+            )}
+            {tab === "tags" ? <TagPicker {...props} /> : <ItemPicker {...props} />}
+        </Modal>
+    );
+}
+
+/** Liste des tags à gauche, contenu du tag choisi à droite. */
+function TagPicker({ registryType, current, onSelect }: PickerProps) {
+    const tags = useTags(registryType);
+    const items = useRegistry(registryType);
+    const [query, setQuery] = useState("");
+    const [shownId, setShownId] = useState(isTagId(current) ? current : "");
+
+    const filtered = useMemo(() => {
+        const q = query.toLowerCase().trim();
+        return q ? tags.filter((tag) => matches(tag, q)) : tags;
+    }, [tags, query]);
+    const shown = tags.find((tag) => tag.id === shownId);
+    const names = useMemo(() => new Map(items.map((i) => [i.id, i.name])), [items]);
+
+    // Un tag de mod absent de la liste peut être écrit à la main.
+    const typed = query.trim() ? `#${query.trim().replace(/^#/, "")}` : "";
+    const custom = /^#[a-z0-9_.-]+:[a-z0-9_./-]+$/.test(typed) && !tags.some((tag) => tag.id === typed) ? typed : null;
+
+    return (
+        <>
+            <div className="picker-bar">
+                <label className="search">
+                    <Search size={14} />
+                    <input autoFocus value={query} placeholder={t("Rechercher un tag")} onChange={(e) => setQuery(e.target.value)} />
+                </label>
+                {custom && (
+                    <button className="btn" onClick={() => onSelect(custom)}>
+                        {t("Utiliser « {id} »", { id: custom })}
+                    </button>
+                )}
+                <span className="muted small">{t("{n} résultat(s)", { n: filtered.length })}</span>
+            </div>
+            <div className="tag-picker">
+                <div className="tag-list">
+                    {filtered.map((tag) => (
+                        <button key={tag.id} type="button" className={tag.id === shownId ? "on" : ""} onClick={() => setShownId(tag.id)} onDoubleClick={() => onSelect(tag.id)}>
+                            <ItemIcon id={tag.id} registryType={registryType} size={24} />
+                            <span className="mono">{tag.id}</span>
+                            <span className="muted small">{tag.values.length}</span>
+                        </button>
+                    ))}
+                    {filtered.length === 0 && <p className="muted empty-inline">{t("Aucun résultat.")}</p>}
+                </div>
+                <div className="tag-content">
+                    {shown ? (
+                        <>
+                            <div className="tag-content-head">
+                                <div>
+                                    <strong className="mono">{shown.id}</strong>
+                                    <div className="muted small">{t("{n} élément(s)", { n: shown.values.length })}</div>
+                                </div>
+                                <button className="btn primary" onClick={() => onSelect(shown.id)}>
+                                    {t("Utiliser ce tag")}
+                                </button>
+                            </div>
+                            <ul>
+                                {shown.values.map((id) => (
+                                    <li key={id} title={id}>
+                                        <ItemIcon id={id} registryType={registryType} size={24} />
+                                        <span>{names.get(id) || id}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                            {shown.values.length === 0 && <p className="muted empty-inline">{t("Ce tag est vide.")}</p>}
+                        </>
+                    ) : (
+                        <p className="muted empty-inline">{t("Cliquez sur un tag pour voir son contenu.")}</p>
+                    )}
+                </div>
+            </div>
+        </>
+    );
+}
+
+function ItemPicker({
     registryType,
     current,
-    onClose,
     onSelect,
-}: {
-    registryType: string;
-    current: string;
-    onClose: () => void;
-    onSelect: (id: string) => void;
-}) {
+}: PickerProps) {
     const items = useRegistry(registryType);
     const [query, setQuery] = useState("");
     const [ns, setNs] = useState("all");
@@ -155,7 +264,7 @@ function ResourcePicker({
     const shown = hover ?? items.find((i) => i.id === current) ?? null;
 
     return (
-        <Modal title={registryName(registryType)} onClose={onClose} wide>
+        <>
             <div className="picker-bar">
                 <label className="search">
                     <Search size={14} />
@@ -219,6 +328,6 @@ function ResourcePicker({
                     <span className="muted">{t("Survolez un élément pour voir ses détails.")}</span>
                 )}
             </div>
-        </Modal>
+        </>
     );
 }

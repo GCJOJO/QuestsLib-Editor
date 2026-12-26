@@ -47,6 +47,8 @@ export type FieldDefinition = {
     registryType?: string; // e.g. "items", "blocks", "biomes", "structures", "entities"
     /** Le registre dépend de la valeur d'un autre champ. */
     registryTypeBy?: { field: string; map: Record<string, string> };
+    /** Accepte aussi un tag, écrit « #namespace:chemin ». */
+    allowTags?: boolean;
     /** Champ utile seulement pour une tâche contenue dans une autre. */
     subtaskOnly?: boolean;
     min?: number;
@@ -85,6 +87,8 @@ export type GameDataset = {
     version?: string;
     isDefault?: boolean;
     registries: Record<string, GameRegistryItem[]>;
+    /** registre -> tag (sans « # ») -> identifiants contenus, tags imbriqués dépliés */
+    tags?: Record<string, Record<string, string[]>>;
 };
 
 // Multi-Projects

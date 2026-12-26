@@ -1,10 +1,12 @@
 import type { GameDataset } from "../types/QuestTypes";
+import { VANILLA_TAGS } from "./vanillaTags";
 
 export const DEFAULT_VANILLA_DATASET: GameDataset = {
     id: "minecraft_vanilla_builtin",
     name: "Minecraft Vanilla (Standard)",
     version: "1.21.1",
     isDefault: true,
+    tags: VANILLA_TAGS,
     "registries": {
         "items": [
             {
@@ -10482,66 +10484,6 @@ export const DEFAULT_VANILLA_DATASET: GameDataset = {
             {
                 "id": "minecraft:village_taiga",
                 "name": "Village Taiga"
-            },
-            {
-                "id": "#c:hidden_from_displayers",
-                "name": "#Hidden From Displayers Tag"
-            },
-            {
-                "id": "#c:hidden_from_locator_selection",
-                "name": "#Hidden From Locator Selection Tag"
-            },
-            {
-                "id": "#minecraft:cats_spawn_as_black",
-                "name": "#Cats Spawn As Black Tag"
-            },
-            {
-                "id": "#minecraft:cats_spawn_in",
-                "name": "#Cats Spawn In Tag"
-            },
-            {
-                "id": "#minecraft:dolphin_located",
-                "name": "#Dolphin Located Tag"
-            },
-            {
-                "id": "#minecraft:eye_of_ender_located",
-                "name": "#Eye Of Ender Located Tag"
-            },
-            {
-                "id": "#minecraft:mineshaft",
-                "name": "#Mineshaft Tag"
-            },
-            {
-                "id": "#minecraft:ocean_ruin",
-                "name": "#Ocean Ruin Tag"
-            },
-            {
-                "id": "#minecraft:on_ocean_explorer_maps",
-                "name": "#On Ocean Explorer Maps Tag"
-            },
-            {
-                "id": "#minecraft:on_treasure_maps",
-                "name": "#On Treasure Maps Tag"
-            },
-            {
-                "id": "#minecraft:on_trial_chambers_maps",
-                "name": "#On Trial Chambers Maps Tag"
-            },
-            {
-                "id": "#minecraft:on_woodland_explorer_maps",
-                "name": "#On Woodland Explorer Maps Tag"
-            },
-            {
-                "id": "#minecraft:ruined_portal",
-                "name": "#Ruined Portal Tag"
-            },
-            {
-                "id": "#minecraft:shipwreck",
-                "name": "#Shipwreck Tag"
-            },
-            {
-                "id": "#minecraft:village",
-                "name": "#Village Tag"
             }
         ]
     }

@@ -121,7 +121,7 @@ function Field({ field, value, parent, onChange }: { field: FieldDefinition; val
             </div>
         );
     } else if (field.type === "registrySelector") {
-        control = <RegistryField registryType={registryType} value={value ?? ""} onChange={onChange} />;
+        control = <RegistryField registryType={registryType} allowTags={field.allowTags} value={value ?? ""} onChange={onChange} />;
     }
 
     return (

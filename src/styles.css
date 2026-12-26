@@ -893,6 +893,22 @@ select.project-select:hover {
   justify-content: center;
   color: var(--muted);
 }
+.tag-icon {
+  position: relative;
+  flex: none;
+  display: inline-block;
+}
+.tag-mark {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  padding: 0 2px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--text);
+  background: var(--bg-2);
+  border-radius: 3px;
+}
 .registry-field {
   display: flex;
   gap: 6px;
@@ -987,6 +1003,78 @@ select.project-select:hover {
 }
 .picker-bar .search {
   flex: 1;
+}
+.picker-tabs {
+  margin-bottom: 10px;
+}
+.tag-picker {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  height: 52vh;
+}
+.tag-list,
+.tag-content {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+}
+.tag-list button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 5px 8px;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+}
+.tag-list button .mono {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tag-list button:hover {
+  background: var(--bg-3);
+}
+.tag-list button.on {
+  background: var(--accent-dim);
+}
+.tag-content-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  background: var(--bg-2);
+}
+.tag-content-head strong {
+  overflow-wrap: anywhere;
+}
+.tag-content-head .btn {
+  flex: none;
+}
+.tag-content ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tag-content li {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 4px 0;
+}
+@media (max-width: 640px) {
+  .tag-picker {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr 1fr;
+  }
 }
 .picker-grid {
   display: grid;

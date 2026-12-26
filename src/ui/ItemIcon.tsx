@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Castle, Ghost, Package, Trees, type LucideIcon } from "lucide-react";
 
 import { IS_MOD } from "../mod/mode";
+import { useDatasetStore } from "../store/useDatasetStore";
 
 const RENDERS = `${import.meta.env.BASE_URL}renders/`;
 
@@ -18,7 +19,7 @@ export function renderUrl(id: string, registryType = "items"): string | null {
         // Dessiné par le jeu : marche aussi pour les objets des mods.
         return raw && ["items", "blocks", "entities"].includes(registryType) ? `/api/icon/${registryType}/${ns}/${raw}` : null;
     }
-    if (ns !== "minecraft" || !raw || raw.startsWith("#")) return null;
+    if (ns !== "minecraft" || !raw) return null;
     if (registryType === "biomes" || registryType === "structures") return null;
     // Les entités sont représentées par leur œuf d'apparition.
     if (registryType === "entities") return `${RENDERS}${raw}_spawn_egg.png`;
@@ -27,7 +28,24 @@ export function renderUrl(id: string, registryType = "items"): string | null {
 
 type Props = { id: string; registryType?: string; size?: number; className?: string };
 
-export function ItemIcon({ id, registryType = "items", size = 32, className = "" }: Props) {
+/** Un tag est représenté par son premier élément, marqué d'un « # ». */
+export function ItemIcon(props: Props) {
+    return props.id.startsWith("#") ? <TagIcon {...props} /> : <SingleIcon {...props} />;
+}
+
+function TagIcon({ id, registryType = "items", size = 32, className = "" }: Props) {
+    const first = useDatasetStore((s) => s.getTags(registryType)[id.slice(1)]?.[0]);
+    return (
+        <span className={`tag-icon ${className}`} style={{ width: size, height: size }}>
+            <SingleIcon id={first ?? ""} registryType={registryType} size={size} />
+            <span className="tag-mark" style={{ fontSize: Math.max(9, Math.round(size * 0.4)) }} aria-hidden>
+                #
+            </span>
+        </span>
+    );
+}
+
+function SingleIcon({ id, registryType = "items", size = 32, className = "" }: Props) {
     const url = renderUrl(id, registryType);
     const [failed, setFailed] = useState<string | null>(null);
 

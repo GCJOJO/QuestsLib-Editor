@@ -6,6 +6,33 @@ import { DEFAULT_VANILLA_DATASET } from "../data/defaultVanillaDataset";
 export const DATASETS_STORAGE_KEY = "questslib:custom_datasets";
 export const ACTIVE_DATASET_KEY = "questslib:active_dataset_id";
 
+/** Les anciens datasets rangeaient des tags (« #minecraft:village ») parmi les éléments : on les met à part. */
+function separateTags(dataset: GameDataset): GameDataset {
+    const tags = { ...dataset.tags };
+    const registries = { ...dataset.registries };
+    for (const [type, items] of Object.entries(registries)) {
+        const found = items.filter((i) => i.id.startsWith("#"));
+        if (found.length === 0) continue;
+        registries[type] = items.filter((i) => !i.id.startsWith("#"));
+        const known = tags[type] ?? DEFAULT_VANILLA_DATASET.tags?.[type] ?? {};
+        tags[type] = { ...known, ...Object.fromEntries(found.map(({ id }) => [id.slice(1), known[id.slice(1)] ?? []])) };
+    }
+    return { ...dataset, registries, tags };
+}
+
+/** Lit { items: { "minecraft:logs": ["minecraft:oak_log", ...] } } ; le « # » devant le tag est facultatif. */
+function readTags(raw: unknown): GameDataset["tags"] {
+    const result: NonNullable<GameDataset["tags"]> = {};
+    if (!raw || typeof raw !== "object") return result;
+    for (const [type, table] of Object.entries(raw)) {
+        if (!table || typeof table !== "object" || Array.isArray(table)) continue;
+        result[type] = Object.fromEntries(
+            Object.entries(table).map(([id, values]) => [id.replace(/^#/, ""), Array.isArray(values) ? values.filter((v) => typeof v === "string") : []]),
+        );
+    }
+    return result;
+}
+
 export function validateDatasetJson(data: unknown): {
     valid: boolean;
     dataset?: GameDataset;
@@ -26,7 +53,7 @@ export function validateDatasetJson(data: unknown): {
     let totalEntries = 0;
 
     for (const [key, value] of Object.entries(registriesObj)) {
-        if (key === "id" || key === "name" || key === "version" || key === "registries") continue;
+        if (key === "id" || key === "name" || key === "version" || key === "registries" || key === "tags") continue;
 
         if (Array.isArray(value)) {
             const items: GameRegistryItem[] = [];
@@ -71,10 +98,13 @@ export function validateDatasetJson(data: unknown): {
         version,
         isDefault: false,
         registries: normalizedRegistries,
+        tags: readTags(obj.tags),
     };
 
-    return { valid: true, dataset };
+    return { valid: true, dataset: separateTags(dataset) };
 }
+
+const NO_TAGS: Record<string, string[]> = {};
 
 interface DatasetState {
     datasets: GameDataset[];
@@ -86,6 +116,8 @@ interface DatasetState {
     deleteDataset: (id: string) => Promise<void>;
     setActiveDataset: (id: string) => Promise<void>;
     getRegistryItems: (registryType: string, specificDatasetId?: string) => GameRegistryItem[];
+    /** Tags d'un registre : identifiant sans « # » -> contenu. */
+    getTags: (registryType: string) => Record<string, string[]>;
 }
 
 export const useDatasetStore = create<DatasetState>((set, get) => ({
@@ -98,7 +130,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
             const custom = ((await idbGet(DATASETS_STORAGE_KEY)) as GameDataset[]) || [];
             const savedActiveId = (await idbGet(ACTIVE_DATASET_KEY)) as string | undefined;
 
-            const merged = [DEFAULT_VANILLA_DATASET, ...custom.filter((d) => d.id !== DEFAULT_VANILLA_DATASET.id)];
+            const merged = [DEFAULT_VANILLA_DATASET, ...custom.filter((d) => d.id !== DEFAULT_VANILLA_DATASET.id).map(separateTags)];
             const activeId = savedActiveId && merged.some((d) => d.id === savedActiveId)
                 ? savedActiveId
                 : DEFAULT_VANILLA_DATASET.id;
@@ -187,5 +219,11 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
         }
 
         return [];
+    },
+
+    getTags: (registryType: string) => {
+        const { datasets, activeDatasetId } = get();
+        const current = datasets.find((d) => d.id === activeDatasetId);
+        return current?.tags?.[registryType] ?? DEFAULT_VANILLA_DATASET.tags?.[registryType] ?? NO_TAGS;
     },
 }));
