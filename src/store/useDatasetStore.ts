@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { get as idbGet, set as idbSet } from "../lib/storage";
 import type { GameDataset, GameRegistryItem } from "../types/QuestTypes";
-import { DEFAULT_VANILLA_DATASET } from "../data/defaultVanillaDataset";
+import { DEFAULT_VANILLA_DATASET } from "../data/vanillaDataset";
 
 export const DATASETS_STORAGE_KEY = "questslib:custom_datasets";
 export const ACTIVE_DATASET_KEY = "questslib:active_dataset_id";
@@ -68,6 +68,7 @@ export function validateDatasetJson(data: unknown): {
                     const id = item.id.trim();
                     const name = typeof item.name === "string" ? item.name : id.split(":").pop()?.replace(/_/g, " ") || id;
                     items.push({
+                        ...(typeof item.icon === "string" && { icon: item.icon }),
                         id,
                         name,
                         namespace: typeof item.namespace === "string" ? item.namespace : (id.includes(":") ? id.split(":")[0] : "minecraft"),

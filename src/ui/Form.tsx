@@ -1,12 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import {
     Archive,
     ArrowDown,
     ArrowUp,
+    Award,
+    Ban,
     BarChart3,
     ChevronDown,
     ChevronRight,
     Copy,
+    FileCheck,
     Gem,
     GitBranch,
     Languages,
@@ -15,14 +18,14 @@ import {
     MapPin,
     MessageCircle,
     Play,
-    Plus,
     Puzzle,
+    ScrollText,
     Sparkles,
     Trash2,
     Wand2,
     type LucideIcon,
 } from "lucide-react";
-import type { EntityDefinition, FieldDefinition, RewardData, TaskData } from "../types/QuestTypes";
+import type { ConditionData, EntityDefinition, FieldDefinition, RewardData, TaskData } from "../types/QuestTypes";
 import { registry, registryTypeOf } from "../lib/Registry";
 import { useQuestStore } from "../store/useQuestStore";
 import { useProjectStore } from "../store/useProjectStore";
@@ -34,6 +37,8 @@ import { tl } from "../i18n/labels";
 import { ItemIcon } from "./ItemIcon";
 import { RegistryField } from "./RegistryField";
 import { RawJson } from "./RawJson";
+import { AddMenu } from "./AddMenu";
+import { Choice } from "./Choice";
 import { askText } from "./Modal";
 
 type Path = (string | number)[];
@@ -50,14 +55,22 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
     "questslib:item": Gem,
     "questslib:loot_table": Archive,
     "questslib:experience": Sparkles,
+    "questslib:quest": ScrollText,
+    "questslib:level": Sparkles,
+    "questslib:advancement": Award,
+    "questslib:predicate": FileCheck,
+    "questslib:not": Ban,
 };
 export const typeIcon = (typeId: string): LucideIcon => TYPE_ICONS[typeId] ?? Puzzle;
+
+type Kind = "task" | "reward" | "condition";
+const LIST_KINDS: Partial<Record<FieldDefinition["type"], Kind>> = { taskList: "task", rewardList: "reward", conditionList: "condition", condition: "condition" };
 
 /** Formulaire généré à partir d'une définition du registre. */
 export function DynamicForm({ definition, data, path, depth = 0, skip = [] }: { definition: EntityDefinition; data: Data; path: Path; depth?: number; skip?: string[] }) {
     const update = useQuestStore((s) => s.updateValueAt);
-    const simple = definition.fields.filter((f) => f.type !== "taskList" && f.type !== "rewardList" && !skip.includes(f.key) && (!f.subtaskOnly || depth > 1));
-    const lists = definition.fields.filter((f) => f.type === "taskList" || f.type === "rewardList");
+    const simple = definition.fields.filter((f) => !LIST_KINDS[f.type] && !skip.includes(f.key) && (!f.subtaskOnly || depth > 1));
+    const lists = definition.fields.filter((f) => LIST_KINDS[f.type]);
 
     return (
         <div className="form">
@@ -69,13 +82,21 @@ export function DynamicForm({ definition, data, path, depth = 0, skip = [] }: { 
                 </div>
             )}
             {definition.raw && <RawJson data={data} onChange={(v) => update(path, v)} />}
-            {lists.map((field) =>
-                field.type === "taskList" ? (
-                    <EntityList key={field.key} kind="task" label={tl(field.label)} items={data[field.key] || []} path={[...path, field.key]} depth={depth} />
-                ) : (
-                    <EntityList key={field.key} kind="reward" label={tl(field.label)} items={data[field.key] || []} path={[...path, field.key]} depth={depth} />
-                ),
-            )}
+            {lists.map((field) => {
+                const value = data[field.key];
+                const single = field.type === "condition";
+                return (
+                    <EntityList
+                        key={field.key}
+                        kind={LIST_KINDS[field.type]!}
+                        label={tl(field.label)}
+                        single={single}
+                        items={single ? (value ? [value] : []) : Array.isArray(value) ? value : []}
+                        path={[...path, field.key]}
+                        depth={depth}
+                    />
+                );
+            })}
         </div>
     );
 }
@@ -99,6 +120,7 @@ function Field({ field, value, parent, onChange }: { field: FieldDefinition; val
                 type="number"
                 min={field.min}
                 max={field.max}
+                step={field.step}
                 value={value ?? ""}
                 onChange={(e) => onChange(e.target.value === "" ? undefined : Number(e.target.value))}
             />
@@ -111,15 +133,7 @@ function Field({ field, value, parent, onChange }: { field: FieldDefinition; val
             </label>
         );
     } else if (field.type === "select") {
-        control = (
-            <div className="segmented" role="radiogroup">
-                {field.options?.map((o) => (
-                    <button key={o.value} type="button" role="radio" aria-checked={value === o.value} className={value === o.value ? "on" : ""} onClick={() => onChange(o.value)}>
-                        {tl(o.label)}
-                    </button>
-                ))}
-            </div>
-        );
+        control = <Choice options={(field.options ?? []).map((o) => ({ value: o.value, label: tl(o.label) }))} value={value ?? field.fallback} onChange={onChange} />;
     } else if (field.type === "registrySelector") {
         control = <RegistryField registryType={registryType} allowTags={field.allowTags} value={value ?? ""} onChange={onChange} />;
     }
@@ -187,17 +201,20 @@ function TranslatableInput({ field, value, ownerId, onChange }: { field: FieldDe
     );
 }
 
-/** Liste de tâches ou de récompenses, avec cartes repliables. */
-function EntityList({ kind, label, items, path, depth }: { kind: "task" | "reward"; label: string; items: (TaskData | RewardData)[]; path: Path; depth: number }) {
+/** Liste de tâches, de récompenses ou de conditions, avec cartes repliables. « single » : une seule condition, rangée directement dans le champ. */
+function EntityList({ kind, label, items, path, depth, single = false }: { kind: Kind; label: string; items: (TaskData | RewardData | ConditionData)[]; path: Path; depth: number; single?: boolean }) {
     useExtensionStore((s) => s.extensions); // re-rendu quand les extensions changent
-    const update = useQuestStore((s) => s.updateValueAt);
+    const updateValue = useQuestStore((s) => s.updateValueAt);
+    const update = (at: Path, next: (TaskData | RewardData | ConditionData)[]) =>
+        // Une liste de conditions vide n'est pas écrite sur la quête, mais « any » et « all » en ont besoin.
+        updateValue(at, single ? next[0] : kind === "condition" && depth === 0 && next.length === 0 ? undefined : next);
     const translations = useQuestStore((s) => s.translations);
     const locale = useQuestStore((s) => s.previewLocale);
     const getNs = useProjectStore((s) => s.getActiveNamespace);
     const [collapsed, setCollapsed] = useState<Record<number, boolean>>({});
 
-    const types = kind === "task" ? registry.getTaskTypes() : registry.getRewardTypes();
-    const getDef = (it: any) => (kind === "task" ? registry.getTaskDef(it.task) : registry.getRewardDef(it.reward));
+    const types = kind === "task" ? registry.getTaskTypes() : kind === "reward" ? registry.getRewardTypes() : registry.getConditionTypes();
+    const getDef = (typeId: string) => (kind === "task" ? registry.getTaskDef(typeId) : kind === "reward" ? registry.getRewardDef(typeId) : registry.getConditionDef(typeId));
 
     const add = async (typeId: string) => {
         if (kind === "task") {
@@ -206,7 +223,7 @@ function EntityList({ kind, label, items, path, depth }: { kind: "task" | "rewar
             if (!id) return;
             update(path, [...items, registry.createDefaultTask(typeId, id.includes(":") ? id : `${ns}:${id}`)]);
         } else {
-            update(path, [...items, registry.createDefaultReward(typeId)]);
+            update(path, [...items, kind === "reward" ? registry.createDefaultReward(typeId) : registry.createDefaultCondition(typeId)]);
         }
     };
 
@@ -236,20 +253,30 @@ function EntityList({ kind, label, items, path, depth }: { kind: "task" | "rewar
         <section className={`entity-list ${kind}`} style={{ ["--depth" as string]: depth }}>
             <header className="entity-list-head">
                 <h3>
-                    {label} <span className="count-pill">{items.length}</span>
+                    {label} {!single && <span className="count-pill">{items.length}</span>}
                 </h3>
-                <TypeMenu kind={kind} types={types} onPick={add} />
+                {!(single && items.length > 0) && (
+                    <AddMenu
+                        label={t(ADD_TEXT[kind])}
+                        options={types.map(({ typeId, label: name }) => {
+                            const Icon = typeIcon(typeId);
+                            return { id: typeId, label: tl(name), hint: typeId, icon: <Icon size={15} /> };
+                        })}
+                        onPick={add}
+                    />
+                )}
             </header>
-            {items.length === 0 && <p className="empty-inline muted">{kind === "task" ? t("Aucune tâche.") : t("Aucune récompense.")}</p>}
+            {items.length === 0 && <p className="empty-inline muted">{t(EMPTY_TEXT[kind])}</p>}
             {items.map((it: any, i) => {
-                const typeId = kind === "task" ? it.task : it.reward;
-                const def = getDef(it);
+                const typeId = it[kind];
+                const def = getDef(typeId);
+                const itemPath = single ? path : [...path, i];
                 const Icon = typeIcon(typeId);
                 const isCollapsed = collapsed[i];
-                const target = it.target ?? it.item ?? it.location;
                 const targetType = def?.fields.find((f) => f.type === "registrySelector");
+                const target = targetType && it[targetType.key];
                 const regType = targetType ? registryTypeOf(targetType, it) : "items";
-                const title = kind === "task" ? resolveText(translations, locale, it.name).text || it.id : summaryOf(it);
+                const title = kind === "task" ? resolveText(translations, locale, it.name).text || it.id : kind === "reward" ? summaryOf(it) : conditionSummary(it);
 
                 return (
                     <article key={i} className={isCollapsed ? "card collapsed" : "card"}>
@@ -262,15 +289,19 @@ function EntityList({ kind, label, items, path, depth }: { kind: "task" | "rewar
                             <span className="card-title">{title}</span>
                             {kind === "task" && <span className="card-sub mono">{it.id}</span>}
                             <span className="row-tools" onClick={(e) => e.stopPropagation()}>
-                                <button className="icon-btn" title={t("Monter")} disabled={i === 0} onClick={() => move(i, -1)}>
-                                    <ArrowUp size={14} />
-                                </button>
-                                <button className="icon-btn" title={t("Descendre")} disabled={i === items.length - 1} onClick={() => move(i, 1)}>
-                                    <ArrowDown size={14} />
-                                </button>
-                                <button className="icon-btn" title={t("Dupliquer")} onClick={() => duplicate(i)}>
-                                    <Copy size={14} />
-                                </button>
+                                {!single && (
+                                    <>
+                                        <button className="icon-btn" title={t("Monter")} disabled={i === 0} onClick={() => move(i, -1)}>
+                                            <ArrowUp size={14} />
+                                        </button>
+                                        <button className="icon-btn" title={t("Descendre")} disabled={i === items.length - 1} onClick={() => move(i, 1)}>
+                                            <ArrowDown size={14} />
+                                        </button>
+                                        <button className="icon-btn" title={t("Dupliquer")} onClick={() => duplicate(i)}>
+                                            <Copy size={14} />
+                                        </button>
+                                    </>
+                                )}
                                 <button className="icon-btn danger" title={t("Supprimer")} onClick={() => update(path, items.filter((_, j) => j !== i))}>
                                     <Trash2 size={14} />
                                 </button>
@@ -279,7 +310,9 @@ function EntityList({ kind, label, items, path, depth }: { kind: "task" | "rewar
                         {!isCollapsed && (
                             <div className="card-body">
                                 {def ? (
-                                    <DynamicForm definition={def} data={it} path={[...path, i]} depth={depth + 1} />
+                                    <DynamicForm definition={def} data={it} path={itemPath} depth={depth + 1} />
+                                ) : kind === "condition" ? (
+                                    <RawJson data={it} onChange={(v) => updateValue(itemPath, v)} />
                                 ) : (
                                     <p className="warn-text">{t("Type inconnu : {type}. Installez l'extension qui le définit.", { type: typeId })}</p>
                                 )}
@@ -290,6 +323,19 @@ function EntityList({ kind, label, items, path, depth }: { kind: "task" | "rewar
             })}
         </section>
     );
+}
+
+const EMPTY_TEXT: Record<Kind, string> = { task: "Aucune tâche.", reward: "Aucune récompense.", condition: "Aucune condition." };
+const ADD_TEXT: Record<Kind, string> = { task: "Ajouter une tâche", reward: "Ajouter une récompense", condition: "Ajouter une condition" };
+
+function conditionSummary(c: any): string {
+    if (c.condition === "questslib:quest") {
+        const state = registry.getConditionDef(c.condition)?.fields.find((f) => f.key === "state")?.options?.find((o) => o.value === (c.state ?? "completed"));
+        return `${c.quest || "?"} : ${state ? tl(state.label) : c.state}`;
+    }
+    if (c.condition === "questslib:level") return t("{n} niveau(x)", { n: c.level ?? "?" });
+    if (c.condition === "questslib:any" || c.condition === "questslib:all") return t("{n} condition(s)", { n: Array.isArray(c.conditions) ? c.conditions.length : 0 });
+    return c.advancement ?? c.predicate ?? "";
 }
 
 function summaryOf(reward: any): string {
@@ -303,49 +349,4 @@ function summaryOf(reward: any): string {
     if (reward.reward === "questslib:loot_table") return reward.loot_table ?? "";
     if (reward.reward === "questslib:start_quest") return reward.quest ?? "";
     return "";
-}
-
-function TypeMenu({ kind, types, onPick }: { kind: "task" | "reward"; types: { typeId: string; label: string }[]; onPick: (typeId: string) => void }) {
-    const [open, setOpen] = useState(false);
-    const root = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        if (!open) return;
-        const close = (e: PointerEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
-        const key = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
-        window.addEventListener("pointerdown", close);
-        window.addEventListener("keydown", key);
-        return () => {
-            window.removeEventListener("pointerdown", close);
-            window.removeEventListener("keydown", key);
-        };
-    }, [open]);
-
-    return (
-        <div className="menu-anchor" ref={root}>
-            <button className="btn small" onClick={() => setOpen(!open)} aria-expanded={open}>
-                <Plus size={13} /> {kind === "task" ? t("Ajouter une tâche") : t("Ajouter une récompense")}
-            </button>
-            {open && (
-                <div className="menu" role="menu">
-                    {types.map((ty) => {
-                        const Icon = typeIcon(ty.typeId);
-                        return (
-                            <button
-                                key={ty.typeId}
-                                role="menuitem"
-                                onClick={() => {
-                                    setOpen(false);
-                                    onPick(ty.typeId);
-                                }}
-                            >
-                                <Icon size={15} />
-                                <span>{tl(ty.label)}</span>
-                                <span className="mono muted small">{ty.typeId}</span>
-                            </button>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
 }

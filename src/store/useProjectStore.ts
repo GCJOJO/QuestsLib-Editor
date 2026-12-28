@@ -1,7 +1,9 @@
 import { create } from "zustand";
 import { get as idbGet, set as idbSet, del as idbDel } from "../lib/storage";
+import { IS_MOD } from "../mod/mode";
 import type { ProjectMetadata, ProjectData, QuestData, Translations } from "../types/QuestTypes";
 import { flushQuests, useQuestStore } from "./useQuestStore";
+import { usePredicateStore } from "./usePredicateStore";
 
 export const PROJECTS_INDEX_KEY = "questslib:projects_index";
 export const ACTIVE_PROJECT_KEY = "questslib:active_project_id";
@@ -82,7 +84,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
                 isLoading: false,
             });
 
-            useQuestStore.getState().initFromProject(currentActiveId, questsToLoad, activeData?.translations);
+            useQuestStore.getState().initFromProject(currentActiveId, questsToLoad, activeData?.translations, activeData?.predicates);
         } catch (e) {
             console.error("Erreur lors du chargement des projets :", e);
             set({ projects: [DEFAULT_PROJECT_METADATA], activeProjectId: DEFAULT_PROJECT_METADATA.id, isLoading: false });
@@ -104,7 +106,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             await idbSet(ACTIVE_PROJECT_KEY, projectId);
             set({ activeProjectId: projectId });
 
-            useQuestStore.getState().initFromProject(projectId, quests, projectData?.translations);
+            useQuestStore.getState().initFromProject(projectId, quests, projectData?.translations, projectData?.predicates);
         } catch (err) {
             console.error("Erreur changement de projet:", err);
         }
@@ -192,6 +194,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             metadata: newMeta,
             quests: copiedQuests,
             translations: JSON.parse(JSON.stringify(sourceData?.translations ?? {})),
+            predicates: JSON.parse(JSON.stringify(sourceData?.predicates ?? {})),
         };
 
         const updatedIndex = [...projects, newMeta];
@@ -205,7 +208,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             activeProjectId: newId,
         });
 
-        useQuestStore.getState().initFromProject(newId, copiedQuests, newProjectData.translations);
+        useQuestStore.getState().initFromProject(newId, copiedQuests, newProjectData.translations, newProjectData.predicates);
         return newId;
     },
 
@@ -258,7 +261,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
 
             if (activeProjectId === projectId) {
                 const nextData = (await idbGet(PROJECT_DATA_PREFIX + nextActiveId)) as ProjectData | undefined;
-                useQuestStore.getState().initFromProject(nextActiveId, nextData?.quests || [], nextData?.translations);
+                useQuestStore.getState().initFromProject(nextActiveId, nextData?.quests || [], nextData?.translations, nextData?.predicates);
             }
 
             return { success: true };
@@ -286,6 +289,7 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
             metadata: updatedMeta,
             quests,
             translations: useQuestStore.getState().translations,
+            ...(!IS_MOD && { predicates: usePredicateStore.getState().predicates }),
         };
 
         try {

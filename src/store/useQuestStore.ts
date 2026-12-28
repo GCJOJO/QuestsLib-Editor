@@ -1,7 +1,8 @@
 import { create } from "zustand";
 import { produce } from "immer";
-import type { QuestData, TaskData, Translations } from "../types/QuestTypes";
+import type { Predicates, QuestData, TaskData, Translations } from "../types/QuestTypes";
 import { useProjectStore } from "./useProjectStore";
+import { usePredicateStore } from "./usePredicateStore";
 import { IS_MOD } from "../mod/mode";
 
 type Path = (string | number)[];
@@ -60,6 +61,11 @@ export async function flushQuests() {
     useQuestStore.setState({ saveStatus: "saved" });
 }
 
+/** À appeler quand autre chose que les quêtes a changé dans le projet. */
+export function saveProject() {
+    void persistQuests(useQuestStore.getState().quests, (status) => useQuestStore.setState({ saveStatus: status }));
+}
+
 const PREVIEW_LOCALE_KEY = "questslib-editor.preview-locale";
 
 function readPreviewLocale(): string {
@@ -81,7 +87,7 @@ interface QuestStore {
     isLoading: boolean;
     saveStatus: SaveStatus;
 
-    initFromProject: (projectId: string, quests: QuestData[], translations?: Translations) => void;
+    initFromProject: (projectId: string, quests: QuestData[], translations?: Translations, predicates?: Predicates) => void;
     setPreviewLocale: (locale: string) => void;
     setTranslation: (locale: string, key: string, value: string) => void;
     setTranslations: (translations: Translations) => void;
@@ -107,7 +113,8 @@ export const useQuestStore = create<QuestStore>((set, get) => ({
     isLoading: false,
     saveStatus: "saved",
 
-    initFromProject: (projectId, loadedQuests, translations) => {
+    initFromProject: (projectId, loadedQuests, translations, predicates) => {
+        if (!IS_MOD) usePredicateStore.getState().load(predicates);
         const nextQuests = loadedQuests && (IS_MOD || loadedQuests.length > 0) ? loadedQuests : DEFAULT_QUESTS;
         set({
             currentProjectId: projectId,

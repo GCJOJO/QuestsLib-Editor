@@ -38,7 +38,10 @@ export function suggestKey(id: string, field: string, prefix = "quest"): string 
 }
 
 export function downloadJson(data: unknown, filename: string) {
-    const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json;charset=utf-8" });
+    downloadBlob(new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json;charset=utf-8" }), filename);
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;

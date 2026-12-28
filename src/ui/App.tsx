@@ -5,6 +5,7 @@ import {
     Copy,
     Database,
     Download,
+    FileCheck,
     FileUp,
     FolderOpen,
     Languages,
@@ -28,17 +29,21 @@ import { localeInfo } from "../data/mcLocales";
 import { t, useLang } from "../i18n";
 import { DialogHost, Modal, ToastHost, askConfirm, askText, toast } from "./Modal";
 import { OptionsMenu } from "./OptionsMenu";
-import { QuestEditor, questIcon } from "./QuestEditor";
+import { QuestEditor } from "./QuestEditor";
+import { questIcon } from "../lib/questIcon";
+import { PredicatesView } from "./PredicatesView";
+import { citedPredicates, usePredicateStore } from "../store/usePredicateStore";
 import { TranslationsView, LocalePicker } from "./TranslationsView";
 import { DataView, ExtensionsView, ProjectsView } from "./Manage";
 import { ItemIcon } from "./ItemIcon";
 import { IS_MOD } from "../mod/mode";
 import { saveToGame, useModStore } from "../mod/bridge";
 
-type View = "quests" | "translations" | "projects" | "data" | "extensions";
+type View = "quests" | "predicates" | "translations" | "projects" | "data" | "extensions";
 
 const VIEWS: { id: View; label: string; icon: typeof ScrollText }[] = [
     { id: "quests", label: "Quêtes", icon: ScrollText },
+    { id: "predicates", label: "Prédicats", icon: FileCheck },
     { id: "translations", label: "Traductions", icon: Languages },
     { id: "projects", label: IS_MOD ? "Fichiers" : "Projets", icon: FolderOpen },
     // Dans le mod, les données et les types viennent directement du jeu.
@@ -118,8 +123,11 @@ export function App() {
     const exportQuests = () => {
         const filename = activeProject ? `${activeProject.name.toLowerCase().replace(/[^a-z0-9_-]/gi, "_")}_quests.json` : "quests.json";
         exportQuestsToJson(quests, filename);
+        const own = [...citedPredicates(quests)].filter((id) => id in usePredicateStore.getState().predicates);
+        if (own.length && !IS_MOD) toast(t("Ces quêtes utilisent {n} prédicat(s) du projet : exportez-les aussi, dans l'onglet Prédicats.", { n: own.length }));
     };
 
+    const predicateCount = usePredicateStore((s) => Object.keys(s.predicates).length);
     const projectLocales = Object.keys(translations).sort();
     const localeOptions = [...new Set([...projectLocales, previewLocale])];
 
@@ -174,6 +182,7 @@ export function App() {
                                 <Icon size={16} />
                                 <span className="tab-label">{t(label)}</span>
                                 {id === "quests" && <span className="count-pill">{quests.length}</span>}
+                                {id === "predicates" && predicateCount > 0 && <span className="count-pill">{predicateCount}</span>}
                                 {id === "translations" && projectLocales.length > 0 && <span className="count-pill">{projectLocales.length}</span>}
                             </button>
                         ))}
@@ -231,6 +240,7 @@ export function App() {
                                 </button>
                             </div>
                         ))}
+                    {view === "predicates" && <PredicatesView />}
                     {view === "translations" && <TranslationsView key={activeProjectId} />}
                     {view === "projects" && <ProjectsView />}
                     {view === "data" && <DataView />}

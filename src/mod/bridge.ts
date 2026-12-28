@@ -1,35 +1,42 @@
 // Lien avec le mod : lit l'état du jeu au démarrage, puis renvoie les fichiers modifiés.
 import { create } from "zustand";
-import type { EntityDefinition, GameDataset, ProjectData, ProjectMetadata, QuestData, Translations } from "../types/QuestTypes";
+import type { EntityDefinition, GameDataset, ProjectData, ProjectMetadata, Predicates, QuestData, Translations } from "../types/QuestTypes";
 import { registry } from "../lib/Registry";
 import { onStorageChange, peek, set as storageSet } from "../lib/storage";
 import { collectKeyUsages } from "../lib/translations";
 import { ACTIVE_PROJECT_KEY, PROJECTS_INDEX_KEY, PROJECT_DATA_PREFIX, useProjectStore } from "../store/useProjectStore";
 import { ACTIVE_DATASET_KEY, DATASETS_STORAGE_KEY, useDatasetStore } from "../store/useDatasetStore";
 import { flushQuests } from "../store/useQuestStore";
+import { PREDICATES_KEY, usePredicateStore } from "../store/usePredicateStore";
 import { t } from "../i18n";
+import { setLabels } from "../i18n/labels";
 
 type GameState = {
     world: string;
     dataset: GameDataset;
-    schemas: { tasks: EntityDefinition[]; rewards: EntityDefinition[] };
+    schemas: { tasks: EntityDefinition[]; rewards: EntityDefinition[]; labels?: Translations };
     files: { id: string; source: string; edited: boolean; quests?: QuestData[]; error?: string }[];
+    /** Un fichier par prédicat. « edited » : enregistré par l'éditeur, et non fourni par un mod ou un autre datapack. */
+    predicateFiles?: { id: string; source: string; edited: boolean; predicate?: unknown; error?: string }[];
     translations: Translations;
 };
 
 type Snapshot = { quests: string; translations: Translations };
 
-export const useModStore = create<{ world: string; dirty: boolean; saving: boolean; brokenFiles: string[] }>(() => ({
+export const useModStore = create<{ world: string; dirty: boolean; saving: boolean; brokenFiles: string[]; predicateSources: Record<string, string> }>(() => ({
     world: "",
     dirty: false,
     saving: false,
     brokenFiles: [],
+    predicateSources: {},
 }));
 
 const TOKEN_KEY = "questslib-editor.token";
 /** Contenu de chaque fichier tel qu'il est dans le jeu, par identifiant de fichier. */
 let saved = new Map<string, Snapshot>();
 let savedTranslations: Translations = {};
+/** Prédicats du jeu, en texte pour les comparer. */
+let savedPredicates = new Map<string, string>();
 
 function readToken(): string {
     const fromUrl = new URLSearchParams(location.hash.slice(1)).get("token");
@@ -57,6 +64,18 @@ async function api(path: string, body?: unknown): Promise<GameState> {
     return json;
 }
 
+/** Retient l'état des prédicats dans le jeu. */
+function rememberPredicates(state: GameState): Predicates {
+    const files = (state.predicateFiles ?? []).filter((f) => f.predicate !== undefined);
+    savedPredicates = new Map(files.map((f) => [f.id, JSON.stringify(f.predicate)]));
+    useModStore.setState({ predicateSources: Object.fromEntries(files.filter((f) => !f.edited).map((f) => [f.id, f.source])) });
+    return Object.fromEntries(files.map((f) => [f.id, f.predicate]));
+}
+
+const readPredicates = () => peek<Predicates>(PREDICATES_KEY) ?? {};
+const changedPredicates = (now: Predicates) => Object.entries(now).filter(([id, content]) => savedPredicates.get(id) !== JSON.stringify(content));
+const removedPredicates = (now: Predicates) => [...savedPredicates.keys()].filter((id) => !(id in now));
+
 /** Les traductions du jeu utilisées par ces quêtes. Chaque langue est présente, même vide. */
 function translationsOf(quests: QuestData[], all: Translations): Translations {
     const keys = new Set(collectKeyUsages(quests).map((u) => u.key));
@@ -69,9 +88,14 @@ export async function connectToGame(): Promise<void> {
     readToken();
     const state = await api("state");
 
+    setLabels("game", state.schemas.labels);
     registry.replaceBase(state.schemas.tasks, state.schemas.rewards);
     await storageSet(DATASETS_STORAGE_KEY, [state.dataset]);
     await storageSet(ACTIVE_DATASET_KEY, state.dataset.id);
+
+    const predicates = rememberPredicates(state);
+    await storageSet(PREDICATES_KEY, predicates);
+    usePredicateStore.getState().load(predicates);
 
     savedTranslations = state.translations;
     saved = new Map();
@@ -100,7 +124,7 @@ export async function connectToGame(): Promise<void> {
     const lastProject = sessionStorage.getItem(ACTIVE_PROJECT_KEY);
     await storageSet(ACTIVE_PROJECT_KEY, index.some((p) => p.id === lastProject) ? lastProject : index[0].id);
 
-    useModStore.setState({ world: state.world, dirty: false, brokenFiles: state.files.filter((f) => !f.quests).map((f) => f.id) });
+    useModStore.setState({ world: state.world, dirty: false, brokenFiles: [...state.files.filter((f) => !f.quests), ...(state.predicateFiles ?? []).filter((f) => f.predicate === undefined)].map((f) => f.id) });
     onStorageChange(() => {
         const dirty = isDirty();
         if (dirty !== useModStore.getState().dirty) useModStore.setState({ dirty });
@@ -128,6 +152,8 @@ const removedFiles = (projects: ProjectData[]) => [...saved.keys()].filter((id) 
 function isDirty(): boolean {
     const projects = readProjects();
     if (removedFiles(projects).length > 0) return true;
+    const predicates = readPredicates();
+    if (changedPredicates(predicates).length > 0 || removedPredicates(predicates).length > 0) return true;
     return projects.some((p) => {
         const old = p.metadata.fileId ? saved.get(p.metadata.fileId) : undefined;
         if (!old) return p.quests.length > 0;
@@ -186,13 +212,17 @@ export async function saveToGame(): Promise<void> {
 
         const changed = projects.filter((p) => saved.get(p.metadata.fileId!)?.quests !== JSON.stringify(p.quests));
         const removed = removedFiles(projects);
+        const predicates = readPredicates();
+        const withoutPredicates = removedPredicates(predicates);
         const state = await api("save", {
             files: changed.map((p) => ({ id: p.metadata.fileId, quests: p.quests })),
             removed,
+            predicateFiles: changedPredicates(predicates).map(([id, predicate]) => ({ id, predicate })),
+            removedPredicates: withoutPredicates,
             translations: mergeTranslations(projects),
         });
 
-        if (removed.length > 0) {
+        if (removed.length > 0 || withoutPredicates.length > 0) {
             // Un fichier supprimé peut laisser réapparaître celui du mod : on repart de l'état du jeu.
             useModStore.setState({ dirty: false });
             sessionStorage.setItem(ACTIVE_PROJECT_KEY, useProjectStore.getState().activeProjectId);
@@ -201,6 +231,8 @@ export async function saveToGame(): Promise<void> {
         }
         saved = new Map(projects.map((p) => [p.metadata.fileId!, { quests: JSON.stringify(p.quests), translations: p.translations ?? {} }]));
         savedTranslations = state.translations;
+        savedPredicates = new Map(Object.entries(predicates).map(([id, content]) => [id, JSON.stringify(content)]));
+        useModStore.setState((s) => ({ predicateSources: Object.fromEntries(Object.entries(s.predicateSources).filter(([id]) => (state.predicateFiles ?? []).some((f) => f.id === id && !f.edited))) }));
         await useDatasetStore.getState().importDataset(state.dataset);
         useModStore.setState({ dirty: isDirty() }); // on a pu continuer à écrire pendant l'enregistrement
     } finally {

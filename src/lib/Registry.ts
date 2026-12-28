@@ -1,4 +1,5 @@
-import type { EntityDefinition, FieldDefinition, QuestData, TaskData, RewardData, ExtensionPackage } from "../types/QuestTypes.ts";
+import type { EntityDefinition, FieldDefinition, QuestData, TaskData, RewardData, ConditionData, ExtensionPackage } from "../types/QuestTypes.ts";
+import { setLabels } from "../i18n/labels";
 
 /** Registre dans lequel un champ choisit sa valeur. */
 export function registryTypeOf(field: FieldDefinition, data: Record<string, any>): string {
@@ -6,9 +7,46 @@ export function registryTypeOf(field: FieldDefinition, data: Record<string, any>
     return (field.registryTypeBy && field.registryTypeBy.map[data[field.registryTypeBy.field]]) || field.registryType || "items";
 }
 
+/** Conditions du mod (quests/conditions). Celles d'un autre mod s'éditent en JSON. */
+const CONDITIONS: EntityDefinition[] = [
+    {
+        typeId: "questslib:quest",
+        label: "Quest State",
+        fields: [
+            { key: "quest", label: "Quest", type: "registrySelector", registryType: "quests", required: true },
+            {
+                key: "state",
+                label: "State",
+                type: "select",
+                fallback: "completed",
+                options: [
+                    { value: "completed", label: "Completed" },
+                    { value: "started", label: "Started or completed" },
+                    { value: "none", label: "Not started" },
+                ],
+            },
+        ],
+    },
+    { typeId: "questslib:level", label: "Minimum Level", fields: [{ key: "level", label: "Level", type: "number", required: true, min: 0, step: 1, defaultValue: 1 }] },
+    {
+        typeId: "questslib:advancement",
+        label: "Advancement",
+        fields: [{ key: "advancement", label: "Advancement", type: "registrySelector", registryType: "advancements", required: true }],
+    },
+    {
+        typeId: "questslib:predicate",
+        label: "Predicate",
+        fields: [{ key: "predicate", label: "Predicate", type: "registrySelector", registryType: "predicates", required: true }],
+    },
+    { typeId: "questslib:any", label: "Any of...", fields: [{ key: "conditions", label: "Conditions", type: "conditionList", required: true }] },
+    { typeId: "questslib:all", label: "All of...", fields: [{ key: "conditions", label: "Conditions", type: "conditionList", required: true }] },
+    { typeId: "questslib:not", label: "Not", fields: [{ key: "term", label: "Reversed Condition", type: "condition", required: true }] },
+];
+
 class Registry {
     private baseTasks = new Map<string, EntityDefinition>();
     private baseRewards = new Map<string, EntityDefinition>();
+    private conditions = new Map(CONDITIONS.map((d) => [d.typeId, d]));
 
     private extensionTasks = new Map<string, { extensionId: string; def: EntityDefinition }>();
     private extensionRewards = new Map<string, { extensionId: string; def: EntityDefinition }>();
@@ -22,6 +60,8 @@ class Registry {
             { key: "id", label: "Quest ID", type: "text", required: true },
             { key: "name", label: "Name", type: "text", required: true, translatable: true },
             { key: "description", label: "Description", type: "text", multiline: true, translatable: true },
+            { key: "auto_start", label: "Auto Start", type: "boolean", defaultValue: false },
+            { key: "requires", label: "Requires", type: "conditionList" },
             { key: "tasks", label: "Tasks", type: "taskList" },
             { key: "rewards", label: "Rewards", type: "rewardList" },
         ]
@@ -54,6 +94,7 @@ class Registry {
     }
 
     registerExtension(pkg: ExtensionPackage) {
+        setLabels(pkg.id, pkg.translations);
         if (pkg.tasks) {
             pkg.tasks.forEach((t) => {
                 this.extensionTasks.set(t.typeId, { extensionId: pkg.id, def: t });
@@ -68,6 +109,7 @@ class Registry {
     }
 
     unregisterExtension(extensionId: string) {
+        setLabels(extensionId, undefined);
         for (const [key, item] of this.extensionTasks.entries()) {
             if (item.extensionId === extensionId) {
                 this.extensionTasks.delete(key);
@@ -107,6 +149,23 @@ class Registry {
         this.baseRewards.forEach((r) => types.push({ typeId: r.typeId, label: r.label }));
         this.extensionRewards.forEach(({ def }) => types.push({ typeId: def.typeId, label: def.label }));
         return types;
+    }
+
+    getConditionDef(typeId: string): EntityDefinition | undefined {
+        return this.conditions.get(typeId);
+    }
+
+    getConditionTypes(): { typeId: string; label: string }[] {
+        return [...this.conditions.values()].map(({ typeId, label }) => ({ typeId, label }));
+    }
+
+    createDefaultCondition(typeId: string): ConditionData {
+        const condition: ConditionData = { condition: typeId };
+        this.getConditionDef(typeId)?.fields.forEach((f) => {
+            if (f.type === "conditionList") condition[f.key] = [];
+            else if (f.defaultValue !== undefined) condition[f.key] = f.defaultValue;
+        });
+        return condition;
     }
 
     createDefaultQuest(id: string): QuestData {
@@ -278,7 +337,7 @@ registry.registerBaseReward({
     typeId: "questslib:loot_table",
     label: "Loot Table",
     fields: [
-        { key: "loot_table", label: "Loot Table", type: "text", required: true, defaultValue: "minecraft:chests/simple_dungeon" },
+        { key: "loot_table", label: "Loot Table", type: "registrySelector", registryType: "loot_tables", required: true, defaultValue: "minecraft:chests/simple_dungeon" },
         { key: "max_given_stacks", label: "Max Given Stacks", type: "number", min: 1 }
     ]
 });
@@ -325,6 +384,6 @@ registry.registerBaseReward({
     typeId: "questslib:start_quest",
     label: "Start Quest",
     fields: [
-        { key: "quest", label: "Quest", type: "text", required: true }
+        { key: "quest", label: "Quest", type: "registrySelector", registryType: "quests", required: true }
     ]
 });

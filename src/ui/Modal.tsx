@@ -4,12 +4,28 @@ import { t } from "../i18n";
 
 type ModalProps = { title: ReactNode; onClose: () => void; children: ReactNode; wide?: boolean; footer?: ReactNode };
 
+/** Fenêtres ouvertes, la dernière au-dessus : Échap ne ferme que celle-là. */
+const opened: object[] = [];
+
 export function Modal({ title, onClose, children, wide, footer }: ModalProps) {
+    const close = useRef(onClose);
     useEffect(() => {
-        const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+        close.current = onClose;
+    });
+    useEffect(() => {
+        const self = {};
+        opened.push(self);
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== "Escape" || opened.at(-1) !== self) return;
+            e.stopImmediatePropagation();
+            close.current();
+        };
         window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [onClose]);
+        return () => {
+            opened.splice(opened.indexOf(self), 1);
+            window.removeEventListener("keydown", onKey);
+        };
+    }, []);
 
     return (
         <div className="modal-backdrop" onPointerDown={(e) => e.target === e.currentTarget && onClose()}>

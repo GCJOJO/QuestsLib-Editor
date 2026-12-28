@@ -73,6 +73,7 @@ export function validateExtensionPackage(data: unknown): { valid: boolean; pkg?:
         enabled: obj.enabled !== false,
         tasks: (obj.tasks as EntityDefinition[]) || [],
         rewards: (obj.rewards as EntityDefinition[]) || [],
+        ...(obj.translations && typeof obj.translations === "object" ? { translations: obj.translations as ExtensionPackage["translations"] } : {}),
     };
 
     return { valid: true, pkg };

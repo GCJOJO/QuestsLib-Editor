@@ -17,6 +17,8 @@
   --accent-dim: rgba(245, 185, 66, 0.14);
   --task: #60a5fa;
   --task-dim: rgba(96, 165, 250, 0.14);
+  --condition: #34d399;
+  --condition-dim: rgba(52, 211, 153, 0.14);
   --reward: #a78bfa;
   --reward-dim: rgba(167, 139, 250, 0.14);
   --ok: #34d399;
@@ -46,6 +48,8 @@
   --accent-dim: rgba(194, 124, 14, 0.12);
   --task: #2563eb;
   --task-dim: rgba(37, 99, 235, 0.1);
+  --condition: #047857;
+  --condition-dim: rgba(4, 120, 87, 0.1);
   --reward: #7c3aed;
   --reward-dim: rgba(124, 58, 237, 0.1);
   --ok: #059669;
@@ -784,6 +788,9 @@ select.project-select:hover {
 .entity-list.reward > .card {
   border-left-color: var(--reward);
 }
+.entity-list.condition > .card {
+  border-left-color: var(--condition);
+}
 .card .card .card,
 .card .form {
   /* évite que l'imbrication devienne trop lourde */
@@ -826,6 +833,10 @@ select.project-select:hover {
   color: var(--reward);
   background: var(--reward-dim);
 }
+.type-badge.condition {
+  color: var(--condition);
+  background: var(--condition-dim);
+}
 .card-title {
   min-width: 0;
   overflow: hidden;
@@ -842,7 +853,8 @@ select.project-select:hover {
   color: var(--muted);
   font-size: 11px;
 }
-.entity-list.reward .card-title {
+.entity-list.reward .card-title,
+.entity-list.condition .card-title {
   flex: 1;
 }
 .card-body {
@@ -862,6 +874,8 @@ select.project-select:hover {
   box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
+  max-height: 340px;
+  overflow: auto;
 }
 .menu button {
   display: flex;
@@ -1125,6 +1139,186 @@ select.project-select:hover {
 }
 .spacer-left {
   margin-left: auto;
+}
+
+.picker-rows {
+  max-height: 56vh;
+}
+.picker-rows strong {
+  font-weight: 600;
+}
+.picker-rows strong::first-letter {
+  text-transform: uppercase;
+}
+.tag-list.picker-rows button .mono {
+  text-align: right;
+}
+
+/* --- Prédicats ---------------------------------------------------------------------------------- */
+
+.predicates {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.predicate-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.predicate-list .search {
+  margin-bottom: 6px;
+}
+.predicate-list button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 8px;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius);
+}
+.predicate-list button svg {
+  flex: none;
+  color: var(--condition);
+}
+.predicate-list button > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.predicate-list button > span > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.predicate-list button:hover {
+  background: var(--bg-3);
+}
+.predicate-list button.on {
+  background: var(--condition-dim);
+}
+.predicate-main {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.predicate-main > header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.predicate-main h2 {
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.predicate-main .card,
+.predicate-modal .card {
+  border-left-color: var(--condition);
+}
+.predicate-modal {
+  min-height: 60vh;
+}
+.pred-object {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+.pred-object > .field-grid,
+.pred-object > .field {
+  width: 100%;
+}
+.pred-object > .menu-anchor > .menu,
+.stack.tight > .menu-anchor > .menu,
+.modal .entity-list > .menu-anchor > .menu,
+.predicate-main .entity-list > .menu-anchor > .menu {
+  left: 0;
+  right: auto;
+}
+.pred-group {
+  padding: 8px 12px 12px;
+  border: 1px solid var(--line);
+  border-left: 2px solid var(--condition);
+  border-radius: var(--radius);
+}
+.pred-group > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.pred-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 0;
+  font-weight: 600;
+  color: inherit;
+  background: none;
+  border: 0;
+}
+.field-label.removable {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 22px;
+}
+.stack.tight {
+  gap: 8px;
+}
+.align-start {
+  align-self: flex-start;
+}
+.key-row.wrap {
+  flex-wrap: wrap;
+}
+.key-row {
+  align-items: center;
+}
+.key-row > .registry-field,
+.key-row > .range,
+.key-row > .translatable,
+.key-row > .pred-group,
+.key-row > .stack {
+  flex: 1;
+  min-width: 0;
+}
+.key-row > select,
+.dispatch-type > select {
+  width: auto;
+  max-width: 100%;
+}
+.key-row > .segmented {
+  flex: none;
+}
+.map-entry {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.range {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.range > .range {
+  flex: 1;
+}
+.range input {
+  min-width: 60px;
+}
+.range .btn {
+  flex: none;
+}
+@media (max-width: 900px) {
+  .predicates {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* --- Modales ------------------------------------------------------------------------------------ */

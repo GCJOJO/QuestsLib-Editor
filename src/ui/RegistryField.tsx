@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { LayoutGrid, Search } from "lucide-react";
+import { LayoutGrid, Pencil, Plus, Search } from "lucide-react";
 import { useDatasetStore } from "../store/useDatasetStore";
 import type { GameRegistryItem } from "../types/QuestTypes";
 import { t } from "../i18n";
+import { useQuestStore } from "../store/useQuestStore";
+import { usePredicateStore } from "../store/usePredicateStore";
+import { resolveText } from "../lib/translations";
+import { conditionLabel, conditionsOf } from "../lib/predicateSchema";
 import { ItemIcon } from "./ItemIcon";
+import { PredicateModal, createPredicate } from "./PredicatesView";
 import { Modal } from "./Modal";
 
 const REGISTRY_NAMES: Record<string, string> = {
@@ -14,6 +19,24 @@ const REGISTRY_NAMES: Record<string, string> = {
     structures: "Structures",
     loot_tables: "Tables de butin",
     quests: "Quêtes",
+    advancements: "Progrès",
+    predicates: "Prédicats",
+    dimensions: "Dimensions",
+    recipes: "Recettes",
+    effects: "Effets",
+    enchantments: "Enchantements",
+    fluids: "Fluides",
+    damage_types: "Types de dégâts",
+    potions: "Potions",
+    attributes: "Attributs",
+    trim_materials: "Matériaux de garniture",
+    trim_patterns: "Motifs de garniture",
+    jukebox_songs: "Musiques",
+    custom_stats: "Statistiques",
+    cat_variants: "Variantes de chat",
+    frog_variants: "Variantes de grenouille",
+    wolf_variants: "Variantes de loup",
+    painting_variants: "Tableaux",
 };
 export const registryName = (type: string) => (REGISTRY_NAMES[type] ? t(REGISTRY_NAMES[type]) : type);
 
@@ -22,8 +45,32 @@ function useRegistry(registryType: string) {
     const activeDatasetId = useDatasetStore((s) => s.activeDatasetId);
     const getRegistryItems = useDatasetStore((s) => s.getRegistryItems);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    return useMemo(() => getRegistryItems(registryType), [getRegistryItems, registryType, datasets, activeDatasetId]);
+    const known = useMemo(() => getRegistryItems(registryType), [getRegistryItems, registryType, datasets, activeDatasetId]);
+    const own = useProjectItems(registryType);
+    return useMemo(() => {
+        if (own.length === 0) return known;
+        const ids = new Set(own.map((i) => i.id));
+        return [...own, ...known.filter((i) => !ids.has(i.id))];
+    }, [known, own]);
 }
+
+const NONE: GameRegistryItem[] = [];
+
+/** Ce qui est en cours d'édition n'est pas encore dans les listes du jeu. */
+function useProjectItems(registryType: string): GameRegistryItem[] {
+    const quests = useQuestStore((s) => s.quests);
+    const translations = useQuestStore((s) => s.translations);
+    const locale = useQuestStore((s) => s.previewLocale);
+    const predicates = usePredicateStore((s) => s.predicates);
+    return useMemo(() => {
+        if (registryType === "quests") return quests.map((q) => ({ id: q.id, name: resolveText(translations, locale, q.name).text }));
+        if (registryType === "predicates") return Object.entries(predicates).map(([id, content]) => ({ id, name: conditionsOf(content).map(conditionLabel).join(", ") }));
+        return NONE;
+    }, [registryType, quests, translations, locale, predicates]);
+}
+
+/** Les autres listes n'ont pas une image par élément : elles s'affichent en lignes, avec leur nom. */
+const WITH_IMAGES = ["items", "blocks", "entities"];
 
 /** Tags du registre, sous la même forme que ses éléments (identifiant avec « # »). */
 function useTags(registryType: string): Tag[] {
@@ -43,9 +90,9 @@ function matches(item: GameRegistryItem, query: string) {
     return item.id.toLowerCase().includes(query) || (item.name ?? "").toLowerCase().includes(query);
 }
 
-type Props = { registryType: string; allowTags?: boolean; value: string; onChange: (v: string) => void };
+type Props = { registryType: string; allowTags?: boolean; /** Seulement des tags, toujours avec « # ». */ tagsOnly?: boolean; value: string; onChange: (v: string) => void };
 
-export function RegistryField({ registryType, allowTags = false, value, onChange }: Props) {
+export function RegistryField({ registryType, allowTags = false, tagsOnly = false, value, onChange }: Props) {
     const items = useRegistry(registryType);
     const tags = useTags(registryType);
     const [open, setOpen] = useState(false);
@@ -59,9 +106,9 @@ export function RegistryField({ registryType, allowTags = false, value, onChange
     const suggestions = useMemo(() => {
         const q = (value || "").toLowerCase().trim();
         // « # » cherche seulement parmi les tags.
-        const list: GameRegistryItem[] = isTagId(q) ? (allowTags ? tags : []) : items;
+        const list: GameRegistryItem[] = isTagId(q) || tagsOnly ? (allowTags || tagsOnly ? tags : []) : items;
         return (q ? list.filter((i) => matches(i, q)) : list).slice(0, 8);
-    }, [items, tags, allowTags, value]);
+    }, [items, tags, allowTags, tagsOnly, value]);
 
     useEffect(() => {
         if (!open) return;
@@ -131,9 +178,11 @@ export function RegistryField({ registryType, allowTags = false, value, onChange
             <button type="button" className="btn icon" onClick={() => setPicker(true)} title={t("Ouvrir la grille")}>
                 <LayoutGrid size={15} />
             </button>
+            {registryType === "predicates" && <PredicateButton value={value} onCreate={onChange} />}
             {picker && (
                 <ResourcePicker
                     registryType={registryType}
+                    tagsOnly={tagsOnly}
                     allowTags={allowTags}
                     current={value}
                     onClose={() => setPicker(false)}
@@ -147,12 +196,32 @@ export function RegistryField({ registryType, allowTags = false, value, onChange
     );
 }
 
+/** Crée un prédicat, ou ouvre celui qui est choisi. */
+function PredicateButton({ value, onCreate }: { value: string; onCreate: (id: string) => void }) {
+    const exists = usePredicateStore((s) => value in s.predicates);
+    const [open, setOpen] = useState(false);
+    const create = async () => {
+        const id = await createPredicate();
+        if (!id) return;
+        onCreate(id);
+        setOpen(true);
+    };
+    return (
+        <>
+            <button type="button" className="btn" onClick={() => (exists ? setOpen(true) : void create())}>
+                {exists ? <Pencil size={14} /> : <Plus size={14} />} {exists ? t("Modifier") : t("Créer")}
+            </button>
+            {open && exists && <PredicateModal id={value} onClose={() => setOpen(false)} />}
+        </>
+    );
+}
+
 const PAGE = 120;
 
 type PickerProps = { registryType: string; current: string; onSelect: (id: string) => void };
 
-function ResourcePicker({ allowTags, onClose, ...props }: PickerProps & { allowTags: boolean; onClose: () => void }) {
-    const [tab, setTab] = useState<"items" | "tags">(allowTags && isTagId(props.current) ? "tags" : "items");
+function ResourcePicker({ allowTags, tagsOnly, onClose, ...props }: PickerProps & { allowTags: boolean; tagsOnly: boolean; onClose: () => void }) {
+    const [tab, setTab] = useState<"items" | "tags">(tagsOnly || (allowTags && isTagId(props.current)) ? "tags" : "items");
     return (
         <Modal title={registryName(props.registryType)} onClose={onClose} wide>
             {allowTags && (
@@ -262,6 +331,9 @@ function ItemPicker({
     }, [items, query, ns]);
 
     const shown = hover ?? items.find((i) => i.id === current) ?? null;
+    const images = WITH_IMAGES.includes(registryType);
+    // Un identifiant absent de la liste peut être écrit à la main.
+    const custom = query.includes(":") && !items.some((i) => i.id === query.trim()) ? query.trim() : null;
 
     return (
         <>
@@ -290,7 +362,19 @@ function ItemPicker({
                 )}
                 <span className="muted small">{t("{n} résultat(s)", { n: filtered.length })}</span>
             </div>
-            <div className="picker-grid" onPointerLeave={() => setHover(null)}>
+            {!images && (
+                <div className="tag-list picker-rows">
+                    {filtered.slice(0, limit).map((item) => (
+                        <button key={item.id} type="button" className={item.id === current ? "on" : ""} onClick={() => onSelect(item.id)}>
+                            <ItemIcon id={item.id} registryType={registryType} size={24} />
+                            <strong>{item.name || item.id}</strong>
+                            <span className="mono muted">{item.id}</span>
+                        </button>
+                    ))}
+                    {filtered.length === 0 && <p className="muted empty-inline">{t("Aucun résultat.")}</p>}
+                </div>
+            )}
+            {images && <div className="picker-grid" onPointerLeave={() => setHover(null)}>
                 {filtered.slice(0, limit).map((item) => (
                     <button
                         key={item.id}
@@ -304,30 +388,30 @@ function ItemPicker({
                     </button>
                 ))}
                 {filtered.length === 0 && <p className="muted empty-inline">{t("Aucun résultat.")}</p>}
-            </div>
+            </div>}
             {filtered.length > limit && (
                 <button className="btn ghost more" onClick={() => setLimit((l) => l + PAGE)}>
                     {t("Afficher plus ({n} restants)", { n: filtered.length - limit })}
                 </button>
             )}
-            <div className="picker-info">
-                {shown ? (
+            {(images || custom) && <div className="picker-info">
+                {shown && images ? (
                     <>
                         <ItemIcon id={shown.id} registryType={registryType} size={40} />
                         <div>
                             <strong>{shown.name || shown.id}</strong>
                             <div className="mono muted">{shown.id}</div>
                         </div>
-                        {query.includes(":") && !items.some((i) => i.id === query.trim()) && (
-                            <button className="btn spacer-left" onClick={() => onSelect(query.trim())}>
-                                {t("Utiliser « {id} »", { id: query.trim() })}
-                            </button>
-                        )}
                     </>
                 ) : (
-                    <span className="muted">{t("Survolez un élément pour voir ses détails.")}</span>
+                    images && <span className="muted">{t("Survolez un élément pour voir ses détails.")}</span>
                 )}
-            </div>
+                {custom && (
+                    <button className="btn spacer-left" onClick={() => onSelect(custom)}>
+                        {t("Utiliser « {id} »", { id: custom })}
+                    </button>
+                )}
+            </div>}
         </>
     );
 }

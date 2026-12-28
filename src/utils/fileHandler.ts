@@ -48,6 +48,10 @@ export function parseAndValidateQuestsJson(rawText: string): {
             return { valid: false, error: `La quête '${item.id}' : le champ 'tasks' doit être un tableau.` };
         }
 
+        if (item.requires !== undefined && !Array.isArray(item.requires)) {
+            return { valid: false, error: `La quête '${item.id}' : le champ 'requires' doit être un tableau.` };
+        }
+
         if (item.rewards !== undefined && !Array.isArray(item.rewards)) {
             return { valid: false, error: `La quête '${item.id}' : le champ 'rewards' doit être un tableau.` };
         }
