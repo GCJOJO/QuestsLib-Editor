@@ -13,6 +13,7 @@ export const en: Record<string, string> = {
   // --- Version du mod ----------------------------------------------------------------------------
   "Le jeu ne répond pas. Le monde est-il toujours ouvert ?": "The game isn't responding. Is the world still open?",
   "Lien expiré. Relancez /quests editor dans le jeu.": "Link expired. Run /quests editor in the game again.",
+  "Le fichier {id} vient de {source} : son nom et son namespace ne peuvent pas être modifiés ici.": "File {id} comes from {source}: its name and namespace can't be changed here.",
   "La quête {id} existe en double ({a}, {b}).": "Quest {id} is defined twice ({a}, {b}).",
   "Enregistrer dans le jeu": "Save to the game",
   "Écrit les quêtes dans le monde et les recharge": "Writes the quests to the world and reloads them",

@@ -35,6 +35,8 @@ const TOKEN_KEY = "questslib-editor.token";
 /** Contenu de chaque fichier tel qu'il est dans le jeu, par identifiant de fichier. */
 let saved = new Map<string, Snapshot>();
 let savedTranslations: Translations = {};
+/** Fichiers fournis par un mod ou un autre datapack, avec leur source : l'éditeur peut les remplacer, pas les déplacer. */
+let providedFiles = new Map<string, string>();
 /** Prédicats du jeu, en texte pour les comparer. */
 let savedPredicates = new Map<string, string>();
 
@@ -99,6 +101,7 @@ export async function connectToGame(): Promise<void> {
 
     savedTranslations = state.translations;
     saved = new Map();
+    providedFiles = new Map(state.files.filter((f) => !f.edited).map((f) => [f.id, f.source]));
     const index: ProjectMetadata[] = [];
     const addProject = async (fileId: string, quests: QuestData[]) => {
         const meta: ProjectMetadata = {
@@ -155,6 +158,7 @@ function isDirty(): boolean {
     const predicates = readPredicates();
     if (changedPredicates(predicates).length > 0 || removedPredicates(predicates).length > 0) return true;
     return projects.some((p) => {
+        if (p.metadata.fileId && saved.has(p.metadata.fileId) && wantedFileId(p.metadata) !== p.metadata.fileId) return true;
         const old = p.metadata.fileId ? saved.get(p.metadata.fileId) : undefined;
         if (!old) return p.quests.length > 0;
         return old.quests !== JSON.stringify(p.quests) || !sameTable(old.translations, p.translations);
@@ -180,24 +184,40 @@ function checkDuplicates(projects: ProjectData[]) {
         }
 }
 
-/** Donne un nom de fichier aux projets créés dans l'éditeur. */
+const toPath = (text: string) =>
+    text
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9_/-]+/g, "_")
+        .replace(/^[_/]+|[_/]+$/g, "") || "quests";
+
+/** Le fichier voulu par le nom et le namespace du projet. Le nom peut être un simple texte ou « namespace:chemin ». */
+function wantedFileId({ fileId, name, namespace }: ProjectMetadata): string {
+    const [oldNamespace, oldPath] = fileId?.split(":") ?? [];
+    const [, nameNamespace, namePath] = /^([a-z0-9_.-]+):(.+)$/.exec(name) ?? [undefined, undefined, name];
+    const path = name === fileId ? oldPath : toPath(namePath!);
+    // Le champ namespace l'emporte sur celui écrit dans le nom, sauf s'il n'a pas été modifié
+    const changed = namespace && namespace !== (oldNamespace ?? "questslib");
+    return `${changed ? namespace : (nameNamespace ?? namespace ?? "questslib")}:${path}`;
+}
+
+/** Donne un nom de fichier aux projets créés dans l'éditeur, et suit les changements de nom et de namespace des autres. */
 async function assignFileIds() {
     const store = useProjectStore.getState();
-    const used = new Set([...saved.keys(), ...useModStore.getState().brokenFiles, ...store.projects.flatMap((p) => p.fileId ?? [])]);
-    for (const project of store.projects) {
-        if (project.fileId) continue;
-        const slug =
-            project.name
-                .normalize("NFD")
-                .replace(/[\u0300-\u036f]/g, "")
-                .toLowerCase()
-                .replace(/[^a-z0-9_-]+/g, "_")
-                .replace(/^_+|_+$/g, "") || "quests";
-        const base = `${project.namespace || "questslib"}:${slug}`;
+    const renamed = store.projects.filter((p) => p.fileId !== wantedFileId(p));
+    for (const { fileId } of renamed)
+        if (fileId && providedFiles.has(fileId))
+            throw new Error(t("Le fichier {id} vient de {source} : son nom et son namespace ne peuvent pas être modifiés ici.", { id: fileId, source: providedFiles.get(fileId)! }));
+
+    const used = new Set([...providedFiles.keys(), ...useModStore.getState().brokenFiles, ...store.projects.flatMap((p) => p.fileId ?? [])]);
+    for (const project of renamed) {
+        const base = wantedFileId(project);
         let fileId = base;
         for (let n = 2; used.has(fileId); n++) fileId = `${base}_${n}`;
         used.add(fileId);
-        await useProjectStore.getState().updateProjectMetadata(project.id, { fileId });
+        // Le nom affiché est celui du fichier, comme à l'ouverture de l'éditeur
+        await useProjectStore.getState().updateProjectMetadata(project.id, { fileId, name: fileId, namespace: fileId.split(":")[0] });
     }
 }
 
@@ -225,7 +245,8 @@ export async function saveToGame(): Promise<void> {
         if (removed.length > 0 || withoutPredicates.length > 0) {
             // Un fichier supprimé peut laisser réapparaître celui du mod : on repart de l'état du jeu.
             useModStore.setState({ dirty: false });
-            sessionStorage.setItem(ACTIVE_PROJECT_KEY, useProjectStore.getState().activeProjectId);
+            const { projects: all, activeProjectId } = useProjectStore.getState();
+            sessionStorage.setItem(ACTIVE_PROJECT_KEY, `file:${all.find((p) => p.id === activeProjectId)?.fileId}`);
             location.reload();
             return;
         }
